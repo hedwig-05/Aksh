@@ -38,7 +38,8 @@ import {
 import {
   api,
   normalizeRepository,
-  unwrapList
+  unwrapList,
+  extractProjectId
 } from "./api";
 
 import AgentLibrary from "./AgentLibrary";
@@ -70,6 +71,7 @@ export default function App() {
   const [apiError, setApiError] = useState("");
 
   const [cloneJobId, setCloneJobId] = useState(null);
+  const [cloneResponseProjectId, setCloneResponseProjectId] = useState(null);
   const [cloneJobStatus, setCloneJobStatus] = useState("idle");
 
   const [projectDetails, setProjectDetails] = useState(null);
@@ -337,7 +339,7 @@ export default function App() {
           }
 
           if (!cancelled) {
-            const completedProjectId = job?.project_id ?? job?.project?.id ?? job?.project?.project_id ?? null;
+            const completedProjectId = extractProjectId(job) ?? cloneResponseProjectId ?? extractProjectId(result);
             if (completedProjectId !== null && completedProjectId !== undefined) {
               setActiveProjectId(String(completedProjectId));
               setCloneState("success");
@@ -419,7 +421,8 @@ export default function App() {
     cloneJobId,
     destination,
     folderName,
-    selected
+    selected,
+    cloneResponseProjectId
   ]);
 
   // Repository filtering
@@ -467,6 +470,7 @@ export default function App() {
       setProgress(0);
 
       setClonedProjectId(null);
+      setCloneResponseProjectId(null);
       setVscodeError("");
 
       setCloneStatusText("Submitting clone request…");
@@ -485,9 +489,12 @@ export default function App() {
         folder_name: folderName
       });
 
-      const job = result?.job || result?.data || result;
+      const responseProjectId = extractProjectId(result);
+      if (responseProjectId !== null) setCloneResponseProjectId(responseProjectId);
 
-      const jobId = job?.job_id;
+      const job = result?.job || result?.data?.job || result?.data || result;
+
+      const jobId = job?.job_id ?? job?.id;
 
       if (
         jobId === undefined ||
