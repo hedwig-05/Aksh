@@ -63,6 +63,8 @@ export default function App() {
 
   const [repos, setRepos] = useState([]);
   const [projects, setProjects] = useState([]);
+  const [activeProjectId, setActiveProjectId] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [loadingRepos, setLoadingRepos] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -176,9 +178,12 @@ export default function App() {
           current || normalizedRepos[0] || null
         );
 
-        setProjects(
-          unwrapList(projectData, ["projects", "items", "data"])
-        );
+        const loadedProjects = unwrapList(projectData, ["projects", "items", "data"]);
+        setProjects(loadedProjects);
+        setActiveProjectId(current => {
+          if (current && loadedProjects.some(project => String(project.id ?? project.project_id) === String(current))) return current;
+          return loadedProjects[0] ? String(loadedProjects[0].id ?? loadedProjects[0].project_id) : "";
+        });
       } catch (error) {
         if (!cancelled) {
           setApiError(
@@ -314,11 +319,14 @@ export default function App() {
                 );
               });
 
-              setClonedProjectId(
-                clonedProject?.id ??
-                clonedProject?.project_id ??
-                null
-              );
+              const resolvedProjectId =
+                job?.project_id ?? job?.project?.id ?? job?.project?.project_id ??
+                clonedProject?.id ?? clonedProject?.project_id ?? null;
+
+              setClonedProjectId(resolvedProjectId);
+              if (resolvedProjectId !== null && resolvedProjectId !== undefined) {
+                setActiveProjectId(String(resolvedProjectId));
+              }
             }
           } catch (refreshError) {
             if (!cancelled) {
@@ -329,8 +337,33 @@ export default function App() {
           }
 
           if (!cancelled) {
-            setCloneState("success");
-            setPage("success");
+            const completedProjectId = job?.project_id ?? job?.project?.id ?? job?.project?.project_id ?? null;
+            if (completedProjectId !== null && completedProjectId !== undefined) {
+              setActiveProjectId(String(completedProjectId));
+              setCloneState("success");
+              setPage("onboarding");
+            } else {
+              // The project list refresh above resolves the created project when
+              // the clone job does not include project_id directly.
+              const latest = await api.projects().catch(() => null);
+              const latestList = unwrapList(latest, ["projects", "items", "data"]);
+              const normalizePath = value => String(value || "").replaceAll("/", "\\\\").replace(/\\\\+$/, "").toLowerCase();
+              const expectedPath = normalizePath(`${destination}\\\\${folderName}`);
+              const expectedRepo = String(selected?.full_name || `${selected?.owner || ""}/${selected?.name || ""}`).toLowerCase();
+              const match = latestList.find(project => normalizePath(project.local_path || project.path || project.destination) === expectedPath) || latestList.find(project => String(project.repository_full_name || project.full_name || "").toLowerCase() === expectedRepo);
+              const id = match?.id ?? match?.project_id;
+              if (id !== null && id !== undefined) {
+                setProjects(latestList);
+                setClonedProjectId(id);
+                setActiveProjectId(String(id));
+                setCloneState("success");
+                setPage("onboarding");
+              } else {
+                setErrorText("The repository was cloned, but the backend did not return a project ID. Refresh projects and try again.");
+                setCloneState("error");
+                setPage("error");
+              }
+            }
           }
 
           return;
@@ -681,11 +714,16 @@ export default function App() {
         </div>
       </header>
 
-      <div className="workspace">
+      <div className={`workspace ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
 
         {/* SIDEBAR */}
         <aside className={`sidebar ${mobileNav ? "show" : ""}`}>
-          <br />
+          <div className="sidebar-top-controls">
+            <button className="sidebar-collapse-button" onClick={() => setSidebarCollapsed(value => !value)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+              <Menu size={17} />
+            </button>
+            {!sidebarCollapsed && <span className="sidebar-workspace-label">WORKSPACE</span>}
+          </div>
 
           {/* REPOSITORY AND ONBOARDING */}
           <nav>
@@ -743,6 +781,10 @@ export default function App() {
 
         {/* MAIN CONTENT */}
         <main className="main-area">
+          {activeProjectId && (() => {
+            const activeProject = projects.find(project => String(project.id ?? project.project_id) === String(activeProjectId));
+            return activeProject ? <div className="active-project-bar"><span className="active-project-indicator" /><span className="active-project-caption">PROJECT</span><strong>{activeProject.name || activeProject.project_name || activeProject.repository_name || activeProject.full_name || `Project ${activeProjectId}`}</strong><span className="active-project-path">{activeProject.repository_full_name || activeProject.full_name || activeProject.path || activeProject.local_path || "Active workspace"}</span></div> : null;
+          })()}
 
           {/* REPOSITORIES */}
           {page === "repositories" && (
@@ -1034,7 +1076,7 @@ export default function App() {
 
           {/* PROJECT ONBOARDING */}
           {page === "onboarding" && (
-            <ProjectOnboarding projects={projects} />
+            <ProjectOnboarding projects={projects} activeProjectId={activeProjectId} onActiveProjectChange={setActiveProjectId} onContinue={() => setPage("configuration")} />
           )}
 
           {/* AGENT LIBRARY */}
@@ -1047,23 +1089,25 @@ export default function App() {
           {page === "engine" && (
             <Engine
               projects={projects}
+              activeProjectId={activeProjectId}
+              onActiveProjectChange={setActiveProjectId}
               onNavigate={setPage}
             />
           )}
 
           {/* CONFIGURATION */}
           {page === "configuration" && (
-            <ProjectConfiguration projects={projects} />
+            <ProjectConfiguration projects={projects} activeProjectId={activeProjectId} onActiveProjectChange={setActiveProjectId} />
           )}
 
           {/* COMPATIBILITY AND VALIDATION */}
           {page === "validation" && (
-            <CompatibilityValidation projects={projects} />
+            <CompatibilityValidation projects={projects} activeProjectId={activeProjectId} onActiveProjectChange={setActiveProjectId} />
           )}
 
           {/* CONFIGURATION SUMMARY */}
           {page === "summary" && (
-            <ConfigurationSummary projects={projects} />
+            <ConfigurationSummary projects={projects} activeProjectId={activeProjectId} onActiveProjectChange={setActiveProjectId} />
           )}
 
           {/* ACCOUNT */}
