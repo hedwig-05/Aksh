@@ -288,7 +288,7 @@ export default function App() {
                   .replace(/\\+$/, "")
                   .toLowerCase();
 
-              const expectedPath = normalizePath(
+              const expectedPath = normalizePath(`${destination}\\${folderName}`);
                 `${destination}\\${folderName}`
               );
 
@@ -350,7 +350,7 @@ export default function App() {
               // the clone job does not include project_id directly.
               const latest = await api.projects().catch(() => null);
               const latestList = unwrapList(latest, ["projects", "items", "data"]);
-              const normalizePath = value => String(value || "").replaceAll("/", "\\\\").replace(/\\\\+$/, "").toLowerCase();
+              const normalizePath = value => String(value || "").replaceAll("/", "\\").replace(/\\+$/, "").toLowerCase();
               const expectedPath = normalizePath(`${destination}\\\\${folderName}`);
               const expectedRepo = String(selected?.full_name || `${selected?.owner || ""}/${selected?.name || ""}`).toLowerCase();
               const match = latestList.find(project => normalizePath(project.local_path || project.path || project.destination) === expectedPath) || latestList.find(project => String(project.repository_full_name || project.full_name || "").toLowerCase() === expectedRepo);
@@ -496,7 +496,7 @@ export default function App() {
 
       const job = result?.job || result?.data?.job || result?.data || result;
 
-      const jobId = job?.job_id ?? job?.id;
+      const jobId = job?.job_id;
 
       if (
         jobId === undefined ||
