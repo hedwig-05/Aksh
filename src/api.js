@@ -428,6 +428,25 @@ export function unwrapList(data, keys = []) {
 // REPOSITORY NORMALIZATION
 // ======================================================
 
+/**
+ * Extract a project identifier from clone/project response envelopes.
+ * A clone job's own "id" is intentionally not treated as a project ID.
+ */
+export function extractProjectId(value) {
+  if (!value || typeof value !== "object") return null;
+  const direct =
+    value.project_id ??
+    value.project?.project_id ??
+    value.project?.id ??
+    value.data?.project_id ??
+    value.data?.project?.project_id ??
+    value.data?.project?.id ??
+    value.job?.project_id ??
+    value.job?.project?.project_id ??
+    value.job?.project?.id;
+  return direct === undefined || direct === null || direct === "" ? null : direct;
+}
+
 export function normalizeRepository(repo) {
   const fullName =
     repo.full_name ||
