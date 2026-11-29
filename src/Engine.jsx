@@ -316,6 +316,7 @@ export default function Engine({
       setProfiles([]);
       setAssignments({});
       setSharedProfileId("");
+      setLoading(false);
       return;
     }
 
