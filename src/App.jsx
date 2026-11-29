@@ -87,6 +87,7 @@ export default function App() {
   const [folderName, setFolderName] = useState(
     "personal-agent-toolkit"
   );
+  const [selectedBranch, setSelectedBranch] = useState("main");
 
   const [cloneState, setCloneState] = useState("idle");
   const [progress, setProgress] = useState(0);
@@ -485,6 +486,7 @@ export default function App() {
         repository_full_name:
           selected.full_name ||
           `${selected.owner}/${selected.name}`,
+        branch: selectedBranch.trim() || selected.branch || "main",
         destination,
         folder_name: folderName
       });
@@ -588,6 +590,7 @@ export default function App() {
     if (!selected) return;
 
     setFolderName(selected.name);
+    setSelectedBranch(selected.branch || "main");
     setCloneState("idle");
     setCloneJobStatus("idle");
     setPage("clone");
@@ -1269,6 +1272,20 @@ export default function App() {
                   >
                     {selected?.visibility}
                   </span>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="clone-branch">
+                    BRANCH
+                  </label>
+                  <input
+                    className="text-input"
+                    id="clone-branch"
+                    value={selectedBranch}
+                    onChange={event => setSelectedBranch(event.target.value)}
+                    placeholder="main"
+                  />
+                  <small>Defaults to the repository's default branch. Enter another branch name if needed.</small>
                 </div>
 
                 <div className="field-group">
