@@ -122,6 +122,8 @@ function CredentialInput({
 
 export default function Engine({
   projects = [],
+  activeProjectId,
+  onActiveProjectChange,
   onNavigate
 }) {
   const [mode, setMode] = useState("shared");
@@ -136,7 +138,13 @@ export default function Engine({
   const [assignments, setAssignments] = useState({});
   const [sharedProfileId, setSharedProfileId] = useState("");
 
-  const [selectedProject, setSelectedProject] = useState("");
+  const [localSelectedProject, setLocalSelectedProject] = useState("");
+  const selectedProject = activeProjectId !== undefined ? String(activeProjectId ?? "") : localSelectedProject;
+  const setSelectedProject = value => {
+    const nextValue = String(value ?? "");
+    if (onActiveProjectChange) onActiveProjectChange(nextValue);
+    else setLocalSelectedProject(nextValue);
+  };
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -195,10 +203,9 @@ export default function Engine({
   // ----------------------------------------------------
 
   useEffect(() => {
-    if (!selectedProject && projectOptions.length > 0) {
-      setSelectedProject(projectOptions[0].id);
-    }
-  }, [projectOptions, selectedProject]);
+    if (activeProjectId !== undefined) return;
+    if (!selectedProject && projectOptions.length > 0) setLocalSelectedProject(projectOptions[0].id);
+  }, [projectOptions, selectedProject, activeProjectId]);
 
   useEffect(() => {
     let cancelled = false;
