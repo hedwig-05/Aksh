@@ -8,8 +8,14 @@ import {
 import { api } from "./api";
 import "./styles.css";
 
-export default function CompatibilityValidation({ projects = [] }) {
-  const [projectId, setProjectId] = useState("");
+export default function CompatibilityValidation({ projects = [], activeProjectId, onActiveProjectChange }) {
+  const [localProjectId, setLocalProjectId] = useState("");
+  const projectId = activeProjectId !== undefined ? String(activeProjectId ?? "") : localProjectId;
+  const setProjectId = value => {
+    const nextValue = String(value ?? "");
+    if (onActiveProjectChange) onActiveProjectChange(nextValue);
+    else setLocalProjectId(nextValue);
+  };
   const [configuration, setConfiguration] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -17,10 +23,9 @@ export default function CompatibilityValidation({ projects = [] }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!projectId && projects.length) {
-      setProjectId(String(projects[0].id ?? projects[0].project_id));
-    }
-  }, [projects, projectId]);
+    if (activeProjectId !== undefined) return;
+    if (!projectId && projects.length) setLocalProjectId(String(projects[0].id ?? projects[0].project_id));
+  }, [projects, projectId, activeProjectId]);
 
   async function loadConfiguration() {
     if (!projectId) return;
