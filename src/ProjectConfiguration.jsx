@@ -93,8 +93,14 @@ const setupStages = [
   }
 ];
 
-export default function ProjectConfiguration({ projects = [] }) {
-  const [projectId, setProjectId] = useState("");
+export default function ProjectConfiguration({ projects = [], activeProjectId, onActiveProjectChange }) {
+  const [localProjectId, setLocalProjectId] = useState("");
+  const projectId = activeProjectId !== undefined ? String(activeProjectId ?? "") : localProjectId;
+  const setProjectId = value => {
+    const nextValue = String(value ?? "");
+    if (onActiveProjectChange) onActiveProjectChange(nextValue);
+    else setLocalProjectId(nextValue);
+  };
 
   const [configuration, setConfiguration] = useState(null);
   const [agents, setAgents] = useState([]);
@@ -112,19 +118,11 @@ export default function ProjectConfiguration({ projects = [] }) {
   const [setupResult, setSetupResult] = useState(null);
 
   useEffect(() => {
-    if (!projects.length) {
-      setProjectId("");
-      return;
-    }
-
-    const exists = projects.some(
-      project => String(getProjectId(project)) === String(projectId)
-    );
-
-    if (!projectId || !exists) {
-      setProjectId(String(getProjectId(projects[0])));
-    }
-  }, [projects, projectId]);
+    if (activeProjectId !== undefined) return;
+    if (!projects.length) { setLocalProjectId(""); return; }
+    const exists = projects.some(project => String(getProjectId(project)) === String(projectId));
+    if (!projectId || !exists) setLocalProjectId(String(getProjectId(projects[0])));
+  }, [projects, projectId, activeProjectId]);
 
   const selectedProject = useMemo(
     () =>
