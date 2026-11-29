@@ -106,11 +106,19 @@ function normalizeRequirements(data) {
 
 export default function ProjectOnboarding({
   projects = [],
+  activeProjectId,
+  onActiveProjectChange,
   onContinue
 }) {
   const [screen, setScreen] = useState(0);
 
-  const [projectId, setProjectId] = useState("");
+  const [localProjectId, setLocalProjectId] = useState("");
+  const projectId = activeProjectId !== undefined ? String(activeProjectId ?? "") : localProjectId;
+  const setProjectId = value => {
+    const nextValue = String(value ?? "");
+    if (onActiveProjectChange) onActiveProjectChange(nextValue);
+    else setLocalProjectId(nextValue);
+  };
   const [projectName, setProjectName] = useState("");
   const [description, setDescription] = useState("");
 
