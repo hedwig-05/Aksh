@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Cpu,
   Bot,
@@ -139,6 +139,7 @@ export default function Engine({
   const [sharedProfileId, setSharedProfileId] = useState("");
 
   const [localSelectedProject, setLocalSelectedProject] = useState("");
+  const projectLoadSequence = useRef(0);
   const selectedProject = activeProjectId !== undefined ? String(activeProjectId ?? "") : localSelectedProject;
   const setSelectedProject = value => {
     const nextValue = String(value ?? "");
@@ -310,6 +311,7 @@ export default function Engine({
   // ----------------------------------------------------
 
   const loadProjectData = async () => {
+    const requestId = ++projectLoadSequence.current;
     if (!selectedProject) {
       setProfiles([]);
       setAssignments({});
@@ -319,6 +321,10 @@ export default function Engine({
 
     setLoading(true);
     setError("");
+    setProfiles([]);
+    setAssignments({});
+    setSharedProfileId("");
+    setMode("shared");
 
     try {
       const [
@@ -328,6 +334,8 @@ export default function Engine({
         api.projectEngineProfiles(selectedProject),
         api.projectEngine(selectedProject)
       ]);
+
+      if (requestId !== projectLoadSequence.current) return;
 
       const loadedProfiles = unwrapList(
         profileResult,
@@ -396,12 +404,11 @@ export default function Engine({
       }));
 
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to load project engine configuration."
-      );
+      if (requestId === projectLoadSequence.current) {
+        setError(err.message || "Unable to load project engine configuration.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === projectLoadSequence.current) setLoading(false);
     }
   };
 
