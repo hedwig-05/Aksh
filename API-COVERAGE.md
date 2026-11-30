@@ -1,40 +1,46 @@
 # Backend API coverage — `suve2005/one`
 
-Frontend source: `aksh-frontend (2).zip`. Backend source inspected read-only on `main` on 30 Nov 2026. The frontend layout and CSS are preserved; API calls are separated into domain modules in the single file `src/api.js` (as requested).
+Backend source was inspected read-only on `main`. The frontend in this repository is the only code being changed. The original `suve2005/one` repository is not modified.
 
-## Connected routes
+## Backend routes used by the frontend
 
-| Feature | Backend route | Frontend module |
+| Feature | Backend route(s) | Frontend behavior |
 |---|---|---|
-| Health | `GET /health` | `client.js` |
-| GitHub OAuth URL/login | `GET /api/auth/github-url`, `GET /api/auth/github/login` | `auth.api.js` |
-| GitHub identity/repos | `GET /api/github/me`, `GET /api/github/repositories` | `github.api.js` |
-| GitHub connection test/disconnect | `GET /api/github/test-connection`, `DELETE /api/github/connection` | `github.api.js` |
-| Projects | `GET /api/projects/`, `GET /api/projects/{id}`, `GET /api/projects/path/{local_path}`, `DELETE /api/projects/{id}` | `projects.api.js` |
-| Clone | `POST /api/clone/trigger`, `GET /api/clone/status/{job_id}`, `GET /api/clone/progress/{job_id}` | `clone.api.js` |
-| Agent catalogue | `GET /agents`, `GET /agents/{agent_id}` | `catalog.api.js` |
-| Skill catalogue/domains | `GET /skills`, `GET /skills/{skill_id}`, `GET /skills/domains` | `catalog.api.js` |
-| Catalog diagnostics | `GET /catalog/diagnostics` | `catalog.api.js` |
-| Toolkit library | `GET /api/library/status`, `POST /api/library/initialize`, `POST /api/library/sync` | `library.api.js` |
-| Selection load/save | `GET/PUT /api/projects/{id}/selections/agents`, `GET/PUT /api/projects/{id}/selections/skills` | `selections.api.js` |
-| Configuration validation | `GET /api/projects/{id}/configuration/validation` | `validation.api.js` |
-| Project integrations | `GET /api/projects/{id}/integrations`, `GET /api/projects/{id}/integration/status`, `GET /api/projects/{id}/integration/conflicts`, `GET /api/projects/{id}/integrations/{source_path}/preview` | `integrations.api.js` |
-| Toolkit location | `GET /api/settings/toolkit-location`, `POST /api/settings/toolkit-location/reset`, `POST /api/settings/toolkit-location?new_path=...` | `settings.api.js` |
+| Health | `GET /health` | Backend connectivity check |
+| GitHub OAuth | `GET /api/auth/github-url`, `GET /api/auth/github/login` | Starts GitHub authorization |
+| GitHub account | `GET /api/github/me`, `GET /api/github/user` | Reads connected GitHub identity |
+| GitHub repositories | `GET /api/github/repositories`, `GET /api/github/repositories/{owner}/{name}` | Lists and reads repositories |
+| GitHub connection | `GET /api/github/test-connection`, `DELETE /api/github/connection` | Tests and disconnects GitHub |
+| Projects | `GET /api/projects/`, `GET /api/projects/{id}`, `GET /api/projects/path/{local_path}`, `DELETE /api/projects/{id}` | Lists, opens, looks up and removes projects |
+| Clone | `POST /api/clone/trigger`, `GET /api/clone/status/{job_id}`, `GET /api/clone/progress/{job_id}` | Starts clone and polls progress |
+| Agent catalogue | `GET /agents`, `GET /agents/{agent_id}` | Loads agent cards and details |
+| Skill catalogue | `GET /skills`, `GET /skills/{skill_id}`, `GET /skills/domains` | Loads skill cards, details and domains |
+| Diagnostics | `GET /catalog/diagnostics` | Reads catalogue diagnostics |
+| Toolkit library | `GET /api/library/status`, `POST /api/library/initialize`, `POST /api/library/sync` | Reads, initializes and syncs toolkit |
+| Agent/skill selections | `GET/PUT /api/projects/{id}/selections/agents`, `GET/PUT /api/projects/{id}/selections/skills` | Loads and persists selections |
+| Validation | `GET /api/projects/{id}/configuration/validation` | Reads project configuration validation |
+| Integration inventory | `GET /api/projects/{id}/integrations` | Reads integration records |
+| Integration status/conflicts | `GET /api/projects/{id}/integration/status`, `GET /api/projects/{id}/integration/conflicts` | Reads status and conflict details |
+| Integration preview | `GET /api/projects/{id}/integrations/{source_path}/preview?lines=...` | Reads file preview |
+| Toolkit location | `GET /api/settings/toolkit-location`, `POST /api/settings/toolkit-location/reset`, `POST /api/settings/toolkit-location?new_path=...` | Reads/resets/sets toolkit location |
 
-## Important verified corrections
+## Important request and behavior notes
 
-- The registered catalogue router in `backend/app/main.py` has **no prefix**. Its routes are `/agents`, `/skills`, `/skills/domains`, and `/catalog/diagnostics`; they are not `/api/agents` or `/api/skills`.
-- Agent/skill selection is persisted through the project-scoped selection router. Its PUT request requires `{ "item_ids": [...], "expected_version": 1 }` (version must be at least 1). The response field is `version`; the frontend now tracks it independently for agents and skills.
-- Project integration listing returns a bare array of integration records with `source_toolkit_path` and `destination_project_path`.
+- The catalogue router is registered without an `/api` prefix. Its routes begin at `/agents`, `/skills`, and `/catalog`.
+- Selection replacement requires `{ "item_ids": [...], "expected_version": 1 }`. The frontend keeps a separate version for agents and skills and uses the returned `version`.
+- Clone trigger requires `repository_id`, `repository_full_name`, `destination`, and `folder_name`.
+- The integrations list returns a bare array. Each item includes source and destination paths, integration type and status.
+- A single integration can be installed through `POST /api/projects/{id}/integrations/{source_path}/install?destination_path=...&integration_type=...`. The UI does not guess a destination path from incomplete inventory data; therefore bulk installation is intentionally not triggered.
+- Project integrations also support remove, rollback, status update, preview and batch-install routes. These are not all exposed as active UI actions.
+- Toolkit location update sends `new_path` as a query parameter, matching the backend route.
 
-## Backend-supported but not yet safely enabled in the UI
+## Backend routes not available
 
-- **Engine configuration:** no engine provider/model/credential/project-engine routes are registered in `main.py`. Engine controls remain preview-only and saving/testing remains disabled.
-- **Brief generation/persistence:** no brief, requirements, or orchestrator conversation routes are registered in `main.py`; the brief editor remains local-only.
-- **Open in VS Code:** no `/api/projects/{id}/open-editor` route is registered. The UI does not send this unsupported request.
-- **Batch integration install:** backend schema requires `integrations: [{source_path, destination_path, integration_type, force?}]`. The old UI sent `{source_paths: [...]}`, which does not match the schema. Installation is therefore not triggered until a verified destination mapping is available.
-- **Agent and skill detail:** backend catalog detail routes exist; the cards use the list endpoints.
+- **Engine configuration:** the inspected `backend/app/main.py` does not register engine provider, model, credential, profile, or project-engine routes. The Engine section remains visible as a disabled design preview. It makes no engine API requests and cannot save or test configuration.
+- **Project brief persistence/generation:** no brief or requirements API is registered. Brief fields remain local to the browser.
+- **Open in VS Code:** no endpoint to open a project in the user's editor is registered.
+- **Automatic integration installation:** the UI does not invent destination paths or install files without a confirmed mapping.
 
-## Not changed
+## Repository boundary
 
-No backend files, GitHub files, branches, commits, or remote settings were modified. The visual CSS and page layout were retained.
+Only files in `hedwig-05/Aksh` are being edited. `suve2005/one` is the read-only backend reference and is not being changed.
