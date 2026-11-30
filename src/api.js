@@ -164,42 +164,26 @@ export const selectionsApi = {
     }),
 };
 
+
 // Project integrations
+// Backend currently registers these routes with a duplicated /api/projects prefix.
 export const integrationsApi = {
   list: (projectId, params = {}) =>
-    get(`/api/projects/${projectId}/integrations`, { params }),
+    get(`/api/projects/api/projects/${projectId}/integrations`, { params }),
 
   status: (projectId) =>
-    get(`/api/projects/${projectId}/integration/status`),
+    get(`/api/projects/api/projects/${projectId}/integration/status`),
 
   conflicts: (projectId) =>
-    get(`/api/projects/${projectId}/integration/conflicts`),
+    get(`/api/projects/api/projects/${projectId}/integration/conflicts`),
 
   preview: (projectId, sourcePath, lines = 50) =>
-    get(`/api/projects/${projectId}/integrations/${sourcePath}/preview`, {
-      params: { lines },
-    }),
+    get(
+      `/api/projects/api/projects/${projectId}/integrations/${sourcePath}/preview`,
+      { params: { lines } }
+    ),
 };
 
-// Configuration validation
-export const validationApi = {
-  project: (projectId) =>
-    get(`/api/projects/${projectId}/configuration/validation`),
-};
-
-// Application settings
-export const settingsApi = {
-  toolkitLocation: () =>
-    get('/api/settings/toolkit-location'),
-
-  resetToolkitLocation: () =>
-    post('/api/settings/toolkit-location/reset'),
-
-  setToolkitLocation: (newPath) =>
-    post('/api/settings/toolkit-location', null, {
-      params: { new_path: newPath },
-    }),
-};
 
 // Backwards-compatible route map used by the current App.jsx.
 export const endpoints = {
@@ -229,14 +213,16 @@ export const endpoints = {
   skillSelections: (id) =>
     `/api/projects/${id}/selections/skills`,
 
-  integrations: (id) =>
-    `/api/projects/${id}/integrations`,
+  
+integrations: (id) =>
+  `/api/projects/api/projects/${id}/integrations`,
 
-  integrationStatus: (id) =>
-    `/api/projects/${id}/integration/status`,
+integrationStatus: (id) =>
+  `/api/projects/api/projects/${id}/integration/status`,
 
-  conflicts: (id) =>
-    `/api/projects/${id}/integration/conflicts`,
+conflicts: (id) =>
+  `/api/projects/api/projects/${id}/integration/conflicts`,
+
 
   // AI engine configuration
   engineProviders: '/api/engine/providers',
