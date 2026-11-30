@@ -164,40 +164,6 @@ export const selectionsApi = {
     }),
 };
 
-// Engine configuration
-// Essential endpoints from the engine_con backend branch.
-export const engineApi = {
-  // AI provider catalogue
-  providers: () =>
-    get('/api/engine/providers'),
-
-  // Models available for a selected provider
-  models: (providerId) =>
-    get(
-      `/api/engine/providers/${encodeURIComponent(providerId)}/models`
-    ),
-
-  // API credentials
-  credentials: () =>
-    get('/api/engine/credentials'),
-
-  saveCredential: (payload) =>
-    post('/api/engine/credentials', payload),
-
-  testCredential: (credentialId) =>
-    post(`/api/engine/credentials/${encodeURIComponent(credentialId)}/test`),
-
-  // Project engine configuration and agent assignments
-  configuration: (projectId) =>
-    get(`/api/projects/${projectId}/engine`),
-
-  saveConfiguration: (projectId, payload) =>
-    put(`/api/projects/${projectId}/engine`, payload),
-
-  testConfiguration: (projectId, payload = {}) =>
-    post(`/api/projects/${projectId}/engine/test`, payload),
-};
-
 // Project integrations
 export const integrationsApi = {
   list: (projectId, params = {}) =>
