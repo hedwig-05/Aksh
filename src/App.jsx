@@ -474,7 +474,8 @@ function App() {
         folder_name: folder.trim(),
       });
 
-      setCloneJob(result);
+      // The trigger endpoint returns job_id; polling uses the normalized id field.
+      setCloneJob({ ...result, id: result.job_id });
       setModal('');
       setActive('clone-status');
       flash('Clone job started');
