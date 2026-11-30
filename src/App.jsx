@@ -1,9 +1,9 @@
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, AlertCircle, ArrowDownToLine, ArrowRight, BookOpen, Bot,
+  Activity, AlertCircle, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Bot,
   Check, CheckCircle2, Clock3, Code2, Cpu, FileCode2, Filter, Folder,
-  FolderGit2, Github, GitBranch, Info, KeyRound, Loader2, MoreHorizontal,
+  FolderGit2, Github, GitBranch, Info, KeyRound, Loader2,
   Plus, RefreshCw, Search, Settings, ShieldCheck, SlidersHorizontal,
   Terminal, Trash2, X, XCircle, CircleAlert,
 } from 'lucide-react';
@@ -19,8 +19,6 @@ const SKILL_DOMAINS = [
 ];
 
 const SECTIONS = ['Brief', 'Agents', 'Skills', 'Engine', 'Setup', 'Review'];
-
-const asArray = (value) => Array.isArray(value) ? value : [];
 
 const unwrap = (value, keys = []) => {
   if (Array.isArray(value)) return value;
@@ -73,6 +71,8 @@ function App() {
   });
 
   const [active, setActive] = useState('home');
+  const [step, setStep] = useState(0);
+  const mainRef = useRef(null);
   const [modal, setModal] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -94,7 +94,7 @@ function App() {
   const [brief, setBrief] = useState({ name: '', description: '' });
   const [requirements, setRequirements] = useState('');
 
-  // ENGINE STATE
+  // ENGINE STATE - PREVIEW ONLY
   const [engineMode, setEngineMode] = useState('shared');
   const [engineProviders, setEngineProviders] = useState([]);
   const [engineProvider, setEngineProvider] = useState('');
@@ -184,8 +184,7 @@ function App() {
   }, []);
 
   // ENGINE CONFIGURATION PREVIEW
-  // The inspected backend does not register engine provider, credential, model,
-  // profile, or project-engine routes. Keep this area visible as a preview only.
+  // The connected backend does not currently register engine routes.
   const loadEngine = useCallback(async () => {
     setEngineProviders([]);
     setEngineModels([]);
@@ -197,16 +196,39 @@ function App() {
   }, []);
 
   const engineUnavailable = () => {
-    flash('Engine configuration is preview-only because the connected backend does not expose engine endpoints yet.');
+    flash(
+      'Engine configuration is preview-only because the connected backend does not expose engine endpoints yet.',
+    );
   };
 
-  async function saveEngineCredential() { engineUnavailable(); }
-  async function deleteEngineCredential() { engineUnavailable(); }
-  async function testEngineCredential() { engineUnavailable(); }
-  async function createEngineProfile() { engineUnavailable(); return null; }
-  async function deleteEngineProfile() { engineUnavailable(); }
-  async function saveEngineConfiguration() { engineUnavailable(); }
-  async function testEngineProfile() { engineUnavailable(); }
+  async function saveEngineCredential() {
+    engineUnavailable();
+  }
+
+  async function deleteEngineCredential() {
+    engineUnavailable();
+  }
+
+  async function testEngineCredential() {
+    engineUnavailable();
+  }
+
+  async function createEngineProfile() {
+    engineUnavailable();
+    return null;
+  }
+
+  async function deleteEngineProfile() {
+    engineUnavailable();
+  }
+
+  async function saveEngineConfiguration() {
+    engineUnavailable();
+  }
+
+  async function testEngineProfile() {
+    engineUnavailable();
+  }
 
   // OPEN PROJECT
 
@@ -215,6 +237,14 @@ function App() {
 
     setProject(p);
     setActive('config');
+    setStep(0);
+    setRequirements('');
+    setAgentQuery('');
+    setSkillQuery('');
+    setDomain('All');
+    setSelectedAgents([]);
+    setSelectedSkills([]);
+    setValidation(null);
     setError('');
     setBrief({
       name: p.name || p.repo_full_name || '',
@@ -270,7 +300,7 @@ function App() {
 
         if (cancelled) return;
 
-        const latest = { ...status, ...progress };
+        const latest = { ...status, ...progress, id: cloneJob.id };
         setCloneJob(latest);
 
         if (
@@ -427,6 +457,74 @@ function App() {
     (credential) => credential.provider_id === engineProvider,
   );
 
+  // STEP FLOW
+
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [step, active, project?.id]);
+
+  const reviewing = active === 'config' && step === SECTIONS.length - 1;
+
+  useEffect(() => {
+    if (!reviewing || !project?.id) return undefined;
+
+    let cancelled = false;
+    setValidation(null);
+
+    get(endpoints.validation(project.id))
+      .then((result) => {
+        if (!cancelled) setValidation(result);
+      })
+      .catch((err) => {
+        if (!cancelled) fail(err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reviewing, project?.id, fail]);
+
+  const countLabel = (count, noun) =>
+    `${count} ${noun}${count === 1 ? '' : 's'} selected`;
+
+  const briefDone = Boolean(brief.name.trim() && brief.description.trim());
+
+  const stepStates = [
+    {
+      done: briefDone,
+      hint: briefDone
+        ? 'Step finished'
+        : 'Add a project name and description to continue',
+    },
+    {
+      done: selectedAgents.length > 0,
+      hint: selectedAgents.length
+        ? countLabel(selectedAgents.length, 'agent')
+        : 'Select at least one agent to continue',
+    },
+    {
+      done: selectedSkills.length > 0,
+      hint: selectedSkills.length
+        ? countLabel(selectedSkills.length, 'skill')
+        : 'Select at least one skill to continue',
+    },
+    {
+      done: true,
+      hint: 'Not available yet, so this step can be skipped',
+      nextLabel: 'Skip for now',
+    },
+    {
+      done: true,
+      hint: 'Installation is not enabled yet, so you can continue',
+    },
+    {
+      done: true,
+      hint: '',
+    },
+  ];
+
+  const currentStep = stepStates[step];
+
   // GENERAL ACTIONS
 
   async function connectGithub() {
@@ -474,7 +572,6 @@ function App() {
         folder_name: folder.trim(),
       });
 
-      // The trigger endpoint returns job_id; polling uses the normalized id field.
       setCloneJob({ ...result, id: result.job_id });
       setModal('');
       setActive('clone-status');
@@ -650,10 +747,15 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
+        <button
+          type="button"
+          className="brand"
+          onClick={() => setActive('home')}
+          title="Go to Home"
+        >
           <span className="brand-mark"><GitBranch size={17} /></span>
           <span>AI Workspace</span>
-        </div>
+        </button>
 
         <div className="top-right">
           <span className="connection">
@@ -672,65 +774,7 @@ function App() {
       </header>
 
       <div className="workspace">
-        <aside className="left-rail">
-          <div className="rail-label">WORKSPACE</div>
-
-          <button
-            className={`nav-item ${active === 'home' ? 'active' : ''}`}
-            onClick={() => setActive('home')}
-          >
-            <Folder size={15} />Home
-          </button>
-
-          <button className="nav-item" onClick={openClone}>
-            <ArrowDownToLine size={15} />Clone repository
-          </button>
-
-          <div className="rail-divider" />
-
-          <div className="rail-heading">
-            <span>PROJECTS</span>
-            <button className="tiny-icon" onClick={openClone}>
-              <Plus size={14} />
-            </button>
-          </div>
-
-          {projects.map((item) => (
-            <button
-              key={item.id}
-              className={`project-nav ${project?.id === item.id ? 'selected' : ''}`}
-              onClick={() => openProject(item)}
-            >
-              <FolderGit2 size={14} />
-              <span>{item.name || item.repo_full_name || 'Untitled project'}</span>
-            </button>
-          ))}
-
-          {projects.length === 0 && (
-            <div className="empty-side">No projects yet</div>
-          )}
-
-          <div className="rail-bottom">
-            <button className="nav-item" onClick={openSettings}>
-              <Settings size={15} />Settings
-            </button>
-
-            <div className="user-chip">
-              <div className="avatar">
-                {(github?.login || github?.username || 'A').slice(0, 1).toUpperCase()}
-              </div>
-
-              <div>
-                <b>{github?.login || github?.username || 'Local workspace'}</b>
-                <small>{github?.connected ? 'GitHub connected' : 'GitHub not connected'}</small>
-              </div>
-
-              <MoreHorizontal size={15} />
-            </div>
-          </div>
-        </aside>
-
-        <main className="main-area">
+        <main className="main-area" ref={mainRef}>
           {active === 'home' && (
             <section className="home-page">
               <div className="workspace-heading">
@@ -864,922 +908,607 @@ function App() {
                     <h1>{project.name || project.repo_full_name}</h1>
                     <p>{project.local_path || project.repo_full_name}</p>
                   </div>
-
-                  <button className="secondary" onClick={openEditor}>
-                    <Code2 size={15} />Open in VS Code
-                  </button>
                 </div>
 
                 {/* PROJECT BRIEF */}
 
-                <section id="brief" className="config-section">
-                  <div className="section-head">
-                    <div><span className="step">01</span><h2>Project brief</h2></div>
-                    <span className="muted small">Define what you are building</span>
-                  </div>
-
-                  <div className="panel">
-                    <label>Project name</label>
-                    <input
-                      value={brief.name}
-                      onChange={(e) => setBrief({ ...brief, name: e.target.value })}
-                      placeholder="Project name"
-                    />
-
-                    <label>Project description</label>
-                    <textarea
-                      value={brief.description}
-                      onChange={(e) => setBrief({ ...brief, description: e.target.value })}
-                      placeholder="Describe the project, its purpose and intended users…"
-                      rows={4}
-                    />
-
-                    <label>Requirements and constraints</label>
-                    <textarea
-                      value={requirements}
-                      onChange={(e) => setRequirements(e.target.value)}
-                      placeholder="Add requirements, technical constraints, objectives and assumptions…"
-                      rows={3}
-                    />
-
-                    <div className="row-end">
-                      <span className="muted tiny">
-                        Brief generation and persistence are not available in the current backend.
-                      </span>
-                      <button className="secondary" disabled title="Requires a project brief API">
-                        Generate brief
-                      </button>
+                {step === 0 && (
+                  <section id="brief" className="config-section">
+                    <div className="section-head">
+                      <div><span className="step">01</span><h2>Project brief</h2></div>
+                      <span className="muted small">Define what you are building</span>
                     </div>
-                  </div>
-                </section>
+
+                    <div className="panel">
+                      <label>Project name</label>
+                      <input
+                        value={brief.name}
+                        onChange={(e) => setBrief({ ...brief, name: e.target.value })}
+                        placeholder="Project name"
+                      />
+
+                      <label>Project description</label>
+                      <textarea
+                        value={brief.description}
+                        onChange={(e) => setBrief({ ...brief, description: e.target.value })}
+                        placeholder="Describe the project, its purpose and intended users…"
+                        rows={4}
+                      />
+
+                      <label>Requirements and constraints</label>
+                      <textarea
+                        value={requirements}
+                        onChange={(e) => setRequirements(e.target.value)}
+                        placeholder="Add requirements, technical constraints, objectives and assumptions…"
+                        rows={3}
+                      />
+
+                      <div className="row-end">
+                        <span className="muted tiny">
+                          Brief generation and persistence are not available in the current backend.
+                        </span>
+                        <button className="secondary" disabled title="Requires a project brief API">
+                          Generate brief
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
 
                 {/* AGENTS */}
 
-                <section id="agents" className="config-section">
-                  <div className="section-head">
-                    <div><span className="step">02</span><h2>AI Agent Workspace</h2></div>
-                    <span className="count">{selectedAgents.length} selected</span>
-                  </div>
-
-                  <div className="section-tools">
-                    <div className="searchbox">
-                      <Search size={14} />
-                      <input
-                        value={agentQuery}
-                        onChange={(e) => setAgentQuery(e.target.value)}
-                        placeholder="Search agents by name or responsibility"
-                      />
+                {step === 1 && (
+                  <section id="agents" className="config-section">
+                    <div className="section-head">
+                      <div><span className="step">02</span><h2>AI Agent Workspace</h2></div>
+                      <span className="count">{selectedAgents.length} selected</span>
                     </div>
-                    <span className="muted tiny">
-                      Select the specialists assigned to this project
-                    </span>
-                  </div>
 
-                  <div className="agent-grid">
-                    {visibleAgents.map((agent) => {
-                      const id = itemId(agent);
-                      const chosen = selectedAgents.includes(id);
-                      const profileId = assignedModels[String(id)];
-                      const assignedProfile = engineProfiles.find(
-                        (profile) => getProfileId(profile) === profileId,
-                      );
+                    <div className="section-tools">
+                      <div className="searchbox">
+                        <Search size={14} />
+                        <input
+                          value={agentQuery}
+                          onChange={(e) => setAgentQuery(e.target.value)}
+                          placeholder="Search agents by name or responsibility"
+                        />
+                      </div>
+                      <span className="muted tiny">
+                        Select the specialists assigned to this project
+                      </span>
+                    </div>
 
-                      const modelLabel = assignedProfile
-                        ? `${assignedProfile.provider_id} / ${assignedProfile.model_id}`
-                        : engineConfig?.mode === 'shared' && engineConfig?.shared_profile_id
-                          ? (() => {
-                              const shared = engineProfiles.find(
-                                (profile) => getProfileId(profile) === engineConfig.shared_profile_id,
-                              );
-                              return shared
-                                ? `${shared.provider_id} / ${shared.model_id}`
-                                : 'Shared engine';
-                            })()
-                          : 'Not assigned';
+                    <div className="agent-grid">
+                      {visibleAgents.map((agent) => {
+                        const id = itemId(agent);
+                        const chosen = selectedAgents.includes(id);
+                        const profileId = assignedModels[String(id)];
+                        const assignedProfile = engineProfiles.find(
+                          (profile) => getProfileId(profile) === profileId,
+                        );
 
-                      return (
-                        <div
-                          key={id}
-                          className={`agent-card ${chosen ? 'chosen' : ''}`}
-                        >
-                          <button
-                            className="agent-card-select"
-                            onClick={() => saveSelection('agents', toggle(selectedAgents, id))}
-                            aria-pressed={chosen}
+                        const modelLabel = assignedProfile
+                          ? `${assignedProfile.provider_id} / ${assignedProfile.model_id}`
+                          : engineConfig?.mode === 'shared' && engineConfig?.shared_profile_id
+                            ? (() => {
+                                const shared = engineProfiles.find(
+                                  (profile) => getProfileId(profile) === engineConfig.shared_profile_id,
+                                );
+                                return shared
+                                  ? `${shared.provider_id} / ${shared.model_id}`
+                                  : 'Shared engine';
+                              })()
+                            : 'Not assigned';
+
+                        return (
+                          <div
+                            key={id}
+                            className={`agent-card ${chosen ? 'chosen' : ''}`}
                           >
-                            <div className="agent-top">
-                              <div className="agent-icon"><Bot size={17} /></div>
-                              <span className={`check ${chosen ? 'checked' : ''}`}>
-                                {chosen && <Check size={12} />}
+                            <button
+                              className="agent-card-select"
+                              onClick={() => saveSelection('agents', toggle(selectedAgents, id))}
+                              aria-pressed={chosen}
+                            >
+                              <div className="agent-top">
+                                <div className="agent-icon"><Bot size={17} /></div>
+                                <span className={`check ${chosen ? 'checked' : ''}`}>
+                                  {chosen && <Check size={12} />}
+                                </span>
+                              </div>
+
+                              <b>{agent.name || id}</b>
+                              <p>{agent.description || agent.role || 'Specialized engineering agent'}</p>
+                              <code>agents/{id}.md</code>
+                            </button>
+
+                            <div className="agent-model">
+                              <Cpu size={12} />
+                              <span>{modelLabel}</span>
+                              <span className="model-status">
+                                {modelLabel === 'Not assigned' ? 'Awaiting engine' : 'Configured'}
                               </span>
                             </div>
-
-                            <b>{agent.name || id}</b>
-                            <p>{agent.description || agent.role || 'Specialized engineering agent'}</p>
-                            <code>agents/{id}.md</code>
-                          </button>
-
-                          <div className="agent-model">
-                            <Cpu size={12} />
-                            <span>{modelLabel}</span>
-                            <span className="model-status">
-                              {modelLabel === 'Not assigned' ? 'Awaiting engine' : 'Configured'}
-                            </span>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
 
-                    {visibleAgents.length === 0 && (
-                      <div className="empty-state">No agents match your search.</div>
-                    )}
-                  </div>
-                </section>
+                      {visibleAgents.length === 0 && (
+                        <div className="empty-state">No agents match your search.</div>
+                      )}
+                    </div>
+                  </section>
+                )}
 
                 {/* SKILLS */}
 
-                <section id="skills" className="config-section">
-                  <div className="section-head">
-                    <div><span className="step">03</span><h2>Skills Explorer</h2></div>
-                    <span className="count">{selectedSkills.length} selected</span>
-                  </div>
-
-                  <div className="section-tools">
-                    <div className="searchbox">
-                      <Search size={14} />
-                      <input
-                        value={skillQuery}
-                        onChange={(e) => setSkillQuery(e.target.value)}
-                        placeholder="Search skills"
-                      />
+                {step === 2 && (
+                  <section id="skills" className="config-section">
+                    <div className="section-head">
+                      <div><span className="step">03</span><h2>Skills Explorer</h2></div>
+                      <span className="count">{selectedSkills.length} selected</span>
                     </div>
-                    <span className="muted tiny">{skills.length} skills available</span>
-                  </div>
 
-                  <div className="domain-filters">
-                    <button
-                      className={domain === 'All' ? 'active' : ''}
-                      onClick={() => setDomain('All')}
-                    >
-                      <Filter size={12} />All domains
-                    </button>
+                    <div className="section-tools">
+                      <div className="searchbox">
+                        <Search size={14} />
+                        <input
+                          value={skillQuery}
+                          onChange={(e) => setSkillQuery(e.target.value)}
+                          placeholder="Search skills"
+                        />
+                      </div>
+                      <span className="muted tiny">{skills.length} skills available</span>
+                    </div>
 
-                    {availableDomains.map((value) => (
+                    <div className="domain-filters">
                       <button
-                        key={value}
-                        className={domain === value ? 'active' : ''}
-                        onClick={() => setDomain(value)}
+                        className={domain === 'All' ? 'active' : ''}
+                        onClick={() => setDomain('All')}
                       >
-                        {value}
+                        <Filter size={12} />All domains
                       </button>
-                    ))}
-                  </div>
 
-                  <div className="skills-explorer-list">
-                    {visibleSkills.map((skill) => {
-                      const id = itemId(skill);
-                      const chosen = selectedSkills.includes(id);
-
-                      return (
-                        <div
-                          key={id}
-                          className={`skill-row skill-explorer-row ${chosen ? 'chosen' : ''}`}
+                      {availableDomains.map((value) => (
+                        <button
+                          key={value}
+                          className={domain === value ? 'active' : ''}
+                          onClick={() => setDomain(value)}
                         >
-                          <button
-                            className={`check ${chosen ? 'checked' : ''}`}
-                            onClick={() => saveSelection('skills', toggle(selectedSkills, id))}
-                            aria-label={chosen ? 'Deselect skill' : 'Select skill'}
-                          >
-                            {chosen && <Check size={12} />}
-                          </button>
-
-                          <button
-                            className="skill-preview-trigger"
-                            onClick={() => {
-                              setSkillPreview(skill);
-                              setModal('skill-preview');
-                            }}
-                          >
-                            <span className="skill-name">
-                              {skill.name || skill.title || id}
-                            </span>
-                            <span className="muted tiny">
-                              {skill.description || 'Open to preview skill details'}
-                            </span>
-                          </button>
-
-                          <span className="skill-domain-label">
-                            {skill.domain || skill.category || 'General'}
-                          </span>
-                        </div>
-                      );
-                    })}
-
-                    {visibleSkills.length === 0 && (
-                      <div className="empty-state">
-                        {skills.length
-                          ? 'No skills match these filters.'
-                          : 'The skill catalogue is not available.'}
-                      </div>
-                    )}
-                  </div>
-                </section>
-
-                {/* ENGINE CONFIGURATION */}
-
-                <section id="engine" className="config-section">
-                  <div className="section-head">
-                    <div><span className="step">04</span><h2>Engine Configuration</h2></div>
-                    <span className="status">
-                      Preview only
-                    </span>
-                  </div>
-
-                  <fieldset disabled className="panel engine-panel engine-preview-only">
-                    <div className="segmented">
-                      <button
-                        className={engineMode === 'shared' ? 'active' : ''}
-                        onClick={() => setEngineMode('shared')}
-                      >
-                        Shared engine
-                      </button>
-
-                      <button
-                        className={engineMode === 'individual' ? 'active' : ''}
-                        onClick={() => setEngineMode('individual')}
-                      >
-                        Per-agent assignments
-                      </button>
+                          {value}
+                        </button>
+                      ))}
                     </div>
 
-                    {engineBusy && (
-                      <div className="engine-notice">
-                        <Loader2 className="spin" size={15} />
-                        <span>Loading or saving engine information…</span>
-                      </div>
-                    )}
+                    <div className="skills-explorer-list">
+                      {visibleSkills.map((skill) => {
+                        const id = itemId(skill);
+                        const chosen = selectedSkills.includes(id);
 
-                    {!engineProviders.length && (
-                      <div className="engine-notice">
-                        <Info size={15} />
-                        <span>
-                          The connected backend does not register engine provider, model, credential, or project-engine endpoints. This section is a design preview; changes cannot be saved.
-                        </span>
-                      </div>
-                    )}
-
-                    {/* PROVIDER AND MODEL SELECTION */}
-
-                    <div className="engine-form-grid">
-                      <div>
-                        <label>Provider</label>
-                        <div className="select-wrap">
-                          <select
-                            value={engineProvider}
-                            onChange={(e) => {
-                              setEngineProvider(e.target.value);
-                              setSelectedCredentialId('');
-                              setEngineTestResult(null);
-                            }}
+                        return (
+                          <div
+                            key={id}
+                            className={`skill-row skill-explorer-row ${chosen ? 'chosen' : ''}`}
                           >
-                            <option value="">Choose provider</option>
-                            {engineProviders.map((provider) => (
-                              <option
-                                key={getProviderId(provider)}
-                                value={getProviderId(provider)}
-                              >
-                                {provider.name || provider.display_name || getProviderId(provider)}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label>Model</label>
-                        <div className="select-wrap">
-                          <select
-                            value={engineModel}
-                            onChange={(e) => setEngineModel(e.target.value)}
-                          >
-                            <option value="">Choose model</option>
-                            {engineModels.map((model) => (
-                              <option key={getModelId(model)} value={getModelId(model)}>
-                                {getModelLabel(model)}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label>Profile name</label>
-                        <input
-                          value={profileName}
-                          onChange={(e) => setProfileName(e.target.value)}
-                          placeholder="My engine profile"
-                        />
-                      </div>
-
-                      <div>
-                        <label>Profile scope</label>
-                        <div className="select-wrap">
-                          <select
-                            value={profileScope}
-                            onChange={(e) => setProfileScope(e.target.value)}
-                          >
-                            <option value="project">Project</option>
-                            <option value="user">User</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label>Temperature</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="2"
-                          step="0.1"
-                          value={temperature}
-                          onChange={(e) => setTemperature(e.target.value)}
-                        />
-                      </div>
-
-                      <div>
-                        <label>Top P</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="1"
-                          step="0.05"
-                          value={topP}
-                          onChange={(e) => setTopP(e.target.value)}
-                        />
-                      </div>
-
-                      <div>
-                        <label>Maximum tokens</label>
-                        <input
-                          type="number"
-                          min="1"
-                          value={maxTokens}
-                          onChange={(e) => setMaxTokens(e.target.value)}
-                        />
-                      </div>
-
-                      <div>
-                        <label>Custom base URL (optional)</label>
-                        <input
-                          value={baseUrl}
-                          onChange={(e) => setBaseUrl(e.target.value)}
-                          placeholder="https://..."
-                        />
-                      </div>
-                    </div>
-
-                    {/* CREDENTIALS */}
-
-                    {providerNeedsKey && (
-                      <div className="engine-credentials">
-                        <div className="section-head">
-                          <div><h3>API credentials</h3></div>
-                          <span className="muted tiny">
-                            Credentials are stored securely by the backend.
-                          </span>
-                        </div>
-
-                        <label>Saved credential</label>
-                        <div className="select-wrap">
-                          <select
-                            value={selectedCredentialId}
-                            onChange={(e) => setSelectedCredentialId(e.target.value)}
-                          >
-                            <option value="">No credential selected</option>
-                            {compatibleCredentials.map((credential) => (
-                              <option
-                                key={credential.id}
-                                value={credential.id}
-                              >
-                                {credential.label || credential.provider_id}
-                                {credential.secret_last_four
-                                  ? ` · ending ${credential.secret_last_four}`
-                                  : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="engine-form-grid">
-                          <div>
-                            <label>Credential label</label>
-                            <input
-                              value={credentialLabel}
-                              onChange={(e) => setCredentialLabel(e.target.value)}
-                              placeholder="My API key"
-                            />
-                          </div>
-
-                          <div className="engine-key-field">
-                            <label>New API key</label>
-                            <div className="key-input">
-                              <KeyRound size={14} />
-                              <input
-                                type={showApiKey ? 'text' : 'password'}
-                                value={apiKey}
-                                onChange={(e) => setApiKey(e.target.value)}
-                                placeholder="Enter API key"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setShowApiKey((value) => !value)}
-                                title="Show or hide key"
-                              >
-                                {showApiKey ? <X size={13} /> : <Info size={13} />}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="row-end">
-                          <button
-                            className="primary"
-                            onClick={saveEngineCredential}
-                            disabled={engineBusy || !apiKey.trim() || !engineProvider}
-                          >
-                            {engineBusy ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
-                            Save credential
-                          </button>
-                        </div>
-
-                        {compatibleCredentials.map((credential) => (
-                          <div className="integration-row" key={credential.id}>
-                            <div className="integration-icon"><KeyRound size={15} /></div>
-                            <div className="integration-info">
-                              <b>{credential.label || credential.provider_id}</b>
-                              <small>
-                                {credential.secret_last_four
-                                  ? `Key ending ${credential.secret_last_four}`
-                                  : credential.provider_id}
-                              </small>
-                            </div>
-
                             <button
-                              className="secondary"
-                              onClick={() => testEngineCredential(credential.id)}
-                              disabled={engineBusy}
+                              className={`check ${chosen ? 'checked' : ''}`}
+                              onClick={() => saveSelection('skills', toggle(selectedSkills, id))}
+                              aria-label={chosen ? 'Deselect skill' : 'Select skill'}
                             >
-                              Test
+                              {chosen && <Check size={12} />}
                             </button>
 
                             <button
-                              className="tiny-icon"
-                              onClick={() => deleteEngineCredential(credential.id)}
-                              disabled={engineBusy}
-                              title="Delete credential"
+                              className="skill-preview-trigger"
+                              onClick={() => {
+                                setSkillPreview(skill);
+                                setModal('skill-preview');
+                              }}
                             >
-                              <Trash2 size={14} />
+                              <span className="skill-name">
+                                {skill.name || skill.title || id}
+                              </span>
+                              <span className="muted tiny">
+                                {skill.description || 'Open to preview skill details'}
+                              </span>
                             </button>
+
+                            <span className="skill-domain-label">
+                              {skill.domain || skill.category || 'General'}
+                            </span>
                           </div>
-                        ))}
-                      </div>
-                    )}
+                        );
+                      })}
 
-                    {!providerNeedsKey && engineProvider && (
-                      <div className="engine-notice">
-                        <Info size={15} />
-                        <span>
-                          This provider does not require an API key according to the provider catalogue.
-                        </span>
-                      </div>
-                    )}
-
-                    {/* PROFILE ACTIONS */}
-
-                    <div className="engine-actions">
-                      <button
-                        className="secondary"
-                        onClick={createEngineProfile}
-                        disabled={engineBusy || !engineProvider || !engineModel}
-                      >
-                        {engineBusy ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
-                        Create profile
-                      </button>
-
-                      <button
-                        className="primary"
-                        onClick={saveEngineConfiguration}
-                        disabled={engineBusy}
-                      >
-                        {engineBusy ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
-                        Save engine configuration
-                      </button>
-                    </div>
-
-                    {/* SAVED PROFILES */}
-
-                    <div className="engine-profile-list">
-                      <div className="row-between">
-                        <b>Saved engine profiles</b>
-                        <span className="muted tiny">{engineProfiles.length} profiles</span>
-                      </div>
-
-                      {engineProfiles.length ? engineProfiles.map((profile) => (
-                        <div className="integration-row" key={getProfileId(profile)}>
-                          <div className="integration-icon"><Cpu size={15} /></div>
-
-                          <div className="integration-info">
-                            <b>{profile.name || 'Engine profile'}</b>
-                            <small>
-                              {profile.provider_id} / {profile.model_id}
-                              {' · '}
-                              {profile.scope || 'project'}
-                            </small>
-                          </div>
-
-                          <button
-                            className="secondary"
-                            onClick={() => testEngineProfile(getProfileId(profile))}
-                            disabled={engineBusy}
-                          >
-                            Test
-                          </button>
-
-                          <button
-                            className="tiny-icon"
-                            onClick={() => deleteEngineProfile(getProfileId(profile))}
-                            disabled={engineBusy}
-                            title="Delete profile"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      )) : (
+                      {visibleSkills.length === 0 && (
                         <div className="empty-state">
-                          No engine profiles have been created for this project yet.
+                          {skills.length
+                            ? 'No skills match these filters.'
+                            : 'The skill catalogue is not available.'}
                         </div>
                       )}
                     </div>
+                  </section>
+                )}
 
-                    {/* INDIVIDUAL AGENT ASSIGNMENTS */}
+                {/* ENGINE CONFIGURATION */}
 
-                    {engineMode === 'individual' && (
-                      <div className="agent-assignment-list">
-                        <div className="row-between">
-                          <b>Agent engine assignments</b>
-                          <span className="muted tiny">
-                            {selectedAgents.length} selected agents
-                          </span>
-                        </div>
-
-                        {resolvedAgents
-                          .filter((agent) => selectedAgents.includes(itemId(agent)))
-                          .map((agent) => {
-                            const id = String(itemId(agent));
-
-                            return (
-                              <div className="agent-assignment-row" key={id}>
-                                <div>
-                                  <b>{agent.name || id}</b>
-                                  <small>{agent.description || 'Selected agent'}</small>
-                                </div>
-
-                                <div className="select-wrap">
-                                  <select
-                                    value={assignedModels[id] || ''}
-                                    onChange={(e) => setAssignedModels((current) => ({
-                                      ...current,
-                                      [id]: e.target.value,
-                                    }))}
-                                  >
-                                    <option value="">Choose engine profile</option>
-                                    {engineProfiles.map((profile) => (
-                                      <option
-                                        key={getProfileId(profile)}
-                                        value={getProfileId(profile)}
-                                      >
-                                        {profile.name} · {profile.provider_id} / {profile.model_id}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              </div>
-                            );
-                          })}
-
-                        {selectedAgents.length === 0 && (
-                          <div className="empty-state">
-                            Select agents first to assign engine profiles.
-                          </div>
-                        )}
-
-                        <div className="row-end">
-                          <button
-                            className="primary"
-                            onClick={saveEngineConfiguration}
-                            disabled={engineBusy || selectedAgents.length === 0}
-                          >
-                            <Check size={14} />Save agent assignments
-                          </button>
-                        </div>
+                {step === 3 && (
+                  <section id="engine" className="config-section">
+                    <div className="section-head">
+                      <div>
+                        <span className="step">04</span>
+                        <h2>Engine Configuration</h2>
                       </div>
-                    )}
+                      <span className="status">Preview only</span>
+                    </div>
 
-                    {engineConfig && (
+                    <fieldset
+                      disabled
+                      className="panel engine-panel engine-preview-only"
+                    >
+                      <div className="segmented">
+                        <button
+                          type="button"
+                          className={engineMode === 'shared' ? 'active' : ''}
+                        >
+                          Shared engine
+                        </button>
+
+                        <button
+                          type="button"
+                          className={engineMode === 'individual' ? 'active' : ''}
+                        >
+                          Per-agent assignments
+                        </button>
+                      </div>
+
                       <div className="engine-notice">
-                        <CheckCircle2 size={15} />
+                        <Info size={15} />
                         <span>
-                          Current configuration: {displayStatus(engineConfig.mode || engineMode)}
-                          {' · '}
-                          Version {engineConfig.version ?? '—'}
+                          The connected backend does not currently provide
+                          engine provider, model, credential, or project-engine
+                          endpoints. This section is a design preview.
+                          Engine settings cannot currently be saved or tested.
                         </span>
                       </div>
-                    )}
 
-                    {engineTestResult && (
-                      <div className="validation-box">
-                        {engineTestResult.success === false || engineTestResult.ok === false
-                          ? <AlertCircle size={17} />
-                          : <CheckCircle2 size={17} />}
+                      <div className="engine-form-grid">
+                        <div>
+                          <label>Provider</label>
+                          <select defaultValue="">
+                            <option value="">Choose provider</option>
+                          </select>
+                        </div>
 
                         <div>
-                          <b>
-                            {engineTestResult.success === false || engineTestResult.ok === false
-                              ? 'Connection test reported a problem'
-                              : 'Connection test response received'}
-                          </b>
-                          <p>
-                            {engineTestResult.message ||
-                              engineTestResult.detail ||
-                              JSON.stringify(engineTestResult)}
-                          </p>
+                          <label>Model</label>
+                          <select defaultValue="">
+                            <option value="">Choose model</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label>Profile name</label>
+                          <input
+                            value="Default engine profile"
+                            readOnly
+                          />
+                        </div>
+
+                        <div>
+                          <label>Profile scope</label>
+                          <select defaultValue="project">
+                            <option value="project">Project</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label>Temperature</label>
+                          <input value="0.7" readOnly />
+                        </div>
+
+                        <div>
+                          <label>Top P</label>
+                          <input value="1" readOnly />
+                        </div>
+
+                        <div>
+                          <label>Maximum tokens</label>
+                          <input value="4096" readOnly />
+                        </div>
+
+                        <div>
+                          <label>Custom base URL</label>
+                          <input value="" placeholder="https://..." readOnly />
                         </div>
                       </div>
-                    )}
 
-                    <div className="row-end">
-                      <button
-                        className="secondary"
-                        onClick={() => loadEngine(project.id)}
-                        disabled={engineBusy}
-                      >
-                        <RefreshCw size={14} />Refresh engine data
-                      </button>
-                    </div>
-                  </fieldset>
-                </section>
+                      <div className="engine-profile-list">
+                        <div className="row-between">
+                          <b>Saved engine profiles</b>
+                          <span className="muted tiny">0 profiles</span>
+                        </div>
+
+                        <div className="empty-state">
+                          Engine profiles will appear here when backend
+                          support becomes available.
+                        </div>
+                      </div>
+
+                      <div className="row-end">
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled
+                        >
+                          <RefreshCw size={14} />
+                          Refresh engine data
+                        </button>
+                      </div>
+                    </fieldset>
+                  </section>
+                )}
 
                 {/* SETUP PROGRESS */}
 
-                <section id="setup" className="config-section">
-                  <div className="section-head">
-                    <div><span className="step">05</span><h2>Setup progress</h2></div>
-                    <button
-                      className="secondary"
-                      onClick={() => loadIntegrations(project.id)}
-                    >
-                      <RefreshCw size={14} />Refresh
-                    </button>
-                  </div>
-
-                  <div className="panel setup-panel">
-                    <div className="setup-progress-grid">
-                      <div className="setup-stat">
-                        <CheckCircle2 size={16} /><b>{setupCounts.installed}</b><span>Installed</span>
-                      </div>
-                      <div className="setup-stat">
-                        <Clock3 size={16} /><b>{setupCounts.pending}</b><span>Pending</span>
-                      </div>
-                      <div className="setup-stat">
-                        <AlertCircle size={16} /><b>{setupCounts.conflicting}</b><span>Conflicting</span>
-                      </div>
-                      <div className="setup-stat">
-                        <XCircle size={16} /><b>{setupCounts.failed}</b><span>Failed</span>
-                      </div>
-                    </div>
-
-                    <div className="setup-progress-track">
-                      <span style={{
-                        width: `${integrations.length
-                          ? (setupCounts.installed / integrations.length) * 100
-                          : 0}%`,
-                      }} />
-                    </div>
-
-                    <div className="row-between setup-list-heading">
-                      <b>Integrations</b>
-                      <span className="muted tiny">{integrations.length} detected</span>
-                    </div>
-
-                    {integrations.length ? integrations.map((item, index) => {
-                      const state = statusOf(item);
-
-                      const stateClass =
-                        ['installed', 'complete', 'completed', 'active'].includes(state)
-                          ? 'success'
-                          : ['conflict', 'conflicting', 'blocked'].includes(state)
-                            ? 'warning'
-                            : ['failed', 'error'].includes(state)
-                              ? 'danger'
-                              : 'pending';
-
-                      return (
-                        <div
-                          className="integration-row"
-                          key={item.id || item.path || index}
-                        >
-                          <div className="integration-icon"><FileCode2 size={15} /></div>
-
-                          <div className="integration-info">
-                            <b>{item.name || item.display_name || item.path || 'Integration'}</b>
-                            <small>
-                              {item.description || item.source_path || item.path || 'Toolkit integration'}
-                            </small>
-                          </div>
-
-                          <span className={`integration-status ${stateClass}`}>
-                            {displayStatus(state)}
-                          </span>
-                        </div>
-                      );
-                    }) : (
-                      <div className="empty-state">
-                        No integration inventory has been returned. Refresh after selecting agents and skills.
-                      </div>
-                    )}
-
-                    <div className="setup-actions">
+                {step === 4 && (
+                  <section id="setup" className="config-section">
+                    <div className="section-head">
+                      <div><span className="step">05</span><h2>Setup progress</h2></div>
                       <button
                         className="secondary"
-                        onClick={detectConflicts}
-                        disabled={busy}
+                        onClick={() => loadIntegrations(project.id)}
                       >
-                        <ShieldCheck size={14} />Detect conflicts
-                      </button>
-
-                      <button
-                        className="primary"
-                        onClick={installPending}
-                        disabled={busy || setupCounts.pending === 0}
-                      >
-                        <BookOpen size={14} />Install pending
+                        <RefreshCw size={14} />Refresh
                       </button>
                     </div>
 
-                    <div className="setup-disabled-row">
-                      <div>
-                        <Terminal size={15} />
-                        <span>
-                          <b>Generate runtime configuration</b>
-                          <small>Requires backend generation endpoint</small>
-                        </span>
+                    <div className="panel setup-panel">
+                      <div className="setup-progress-grid">
+                        <div className="setup-stat">
+                          <CheckCircle2 size={16} /><b>{setupCounts.installed}</b><span>Installed</span>
+                        </div>
+                        <div className="setup-stat">
+                          <Clock3 size={16} /><b>{setupCounts.pending}</b><span>Pending</span>
+                        </div>
+                        <div className="setup-stat">
+                          <AlertCircle size={16} /><b>{setupCounts.conflicting}</b><span>Conflicting</span>
+                        </div>
+                        <div className="setup-stat">
+                          <XCircle size={16} /><b>{setupCounts.failed}</b><span>Failed</span>
+                        </div>
                       </div>
-                      <button className="secondary" disabled>Generate</button>
-                    </div>
 
-                    <div className="setup-disabled-row">
-                      <div>
-                        <BookOpen size={15} />
-                        <span>
-                          <b>Generate project documentation</b>
-                          <small>Requires backend documentation endpoint</small>
-                        </span>
+                      <div className="setup-progress-track">
+                        <span style={{
+                          width: `${integrations.length
+                            ? (setupCounts.installed / integrations.length) * 100
+                            : 0}%`,
+                        }} />
                       </div>
-                      <button className="secondary" disabled>Generate</button>
+
+                      <div className="row-between setup-list-heading">
+                        <b>Integrations</b>
+                        <span className="muted tiny">{integrations.length} detected</span>
+                      </div>
+
+                      {integrations.length ? integrations.map((item, index) => {
+                        const state = statusOf(item);
+
+                        const stateClass =
+                          ['installed', 'complete', 'completed', 'active'].includes(state)
+                            ? 'success'
+                            : ['conflict', 'conflicting', 'blocked'].includes(state)
+                              ? 'warning'
+                              : ['failed', 'error'].includes(state)
+                                ? 'danger'
+                                : 'pending';
+
+                        return (
+                          <div
+                            className="integration-row"
+                            key={item.id || item.path || index}
+                          >
+                            <div className="integration-icon"><FileCode2 size={15} /></div>
+
+                            <div className="integration-info">
+                              <b>{item.name || item.display_name || item.path || 'Integration'}</b>
+                              <small>
+                                {item.description || item.source_path || item.path || 'Toolkit integration'}
+                              </small>
+                            </div>
+
+                            <span className={`integration-status ${stateClass}`}>
+                              {displayStatus(state)}
+                            </span>
+                          </div>
+                        );
+                      }) : (
+                        <div className="empty-state">
+                          No integration inventory has been returned. Refresh after selecting agents and skills.
+                        </div>
+                      )}
+
+                      <div className="setup-actions">
+                        <button
+                          className="secondary"
+                          onClick={detectConflicts}
+                          disabled={busy}
+                        >
+                          <ShieldCheck size={14} />Detect conflicts
+                        </button>
+
+                        <button
+                          className="primary"
+                          onClick={installPending}
+                          disabled={busy || setupCounts.pending === 0}
+                        >
+                          <BookOpen size={14} />Install pending
+                        </button>
+                      </div>
+
+                      <div className="setup-disabled-row">
+                        <div>
+                          <Terminal size={15} />
+                          <span>
+                            <b>Generate runtime configuration</b>
+                            <small>Requires backend generation endpoint</small>
+                          </span>
+                        </div>
+                        <button className="secondary" disabled>Generate</button>
+                      </div>
+
+                      <div className="setup-disabled-row">
+                        <div>
+                          <BookOpen size={15} />
+                          <span>
+                            <b>Generate project documentation</b>
+                            <small>Requires backend documentation endpoint</small>
+                          </span>
+                        </div>
+                        <button className="secondary" disabled>Generate</button>
+                      </div>
                     </div>
-                  </div>
-                </section>
+                  </section>
+                )}
 
                 {/* REVIEW */}
 
-                <section id="review" className="config-section">
-                  <div className="section-head">
-                    <div><span className="step">06</span><h2>Review configuration</h2></div>
-                    <button
-                      className="secondary"
-                      onClick={validateProject}
-                      disabled={busy}
-                    >
-                      <RefreshCw size={14} />Validate
-                    </button>
-                  </div>
-
-                  <div className="panel review-panel">
-                    <div className="review-summary">
-                      <div className={`review-state ${validationOk ? 'valid' : validation ? 'attention' : ''}`}>
-                        {validationOk
-                          ? <CheckCircle2 size={19} />
-                          : <CircleAlert size={19} />}
-
-                        <div>
-                          <b>
-                            {validationOk
-                              ? 'Configuration looks good'
-                              : validation
-                                ? 'Review required'
-                                : 'Validation not run'}
-                          </b>
-                          <small>
-                            {validationOk
-                              ? 'No blocking issues were reported.'
-                              : 'Run validation to identify missing requirements and conflicts.'}
-                          </small>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="review-metrics">
-                      <div><span>Project</span><b>{project.name || project.repo_full_name}</b></div>
-                      <div><span>Selected agents</span><b>{selectedAgents.length}</b></div>
-                      <div><span>Selected skills</span><b>{selectedSkills.length}</b></div>
-                      <div>
-                        <span>Configuration version</span>
-                        <b>{validation?.configuration_version ?? validation?.version ?? '—'}</b>
-                      </div>
-                    </div>
-
-                    {!!validationErrors.length && (
-                      <div className="review-findings">
-                        <h3>
-                          <XCircle size={15} />
-                          Missing requirements / errors ({validationErrors.length})
-                        </h3>
-
-                        {validationErrors.map((item, index) => (
-                          <div className="finding-row error" key={index}>
-                            {typeof item === 'string'
-                              ? item
-                              : item.message || item.detail || JSON.stringify(item)}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {!!validationWarnings.length && (
-                      <div className="review-findings">
-                        <h3>
-                          <AlertCircle size={15} />
-                          Warnings ({validationWarnings.length})
-                        </h3>
-
-                        {validationWarnings.map((item, index) => (
-                          <div className="finding-row warning" key={index}>
-                            {typeof item === 'string'
-                              ? item
-                              : item.message || item.detail || JSON.stringify(item)}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {validation && !validationErrors.length && !validationWarnings.length && (
-                      <div className="validation-box">
-                        <ShieldCheck size={17} />
-                        <div>
-                          <b>Validation response received</b>
-                          <p>
-                            {validationOk
-                              ? 'The backend reports this configuration as valid.'
-                              : 'The backend did not report structured errors or warnings. Review the status above.'}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="row-end">
-                      <button className="primary" onClick={openEditor}>
-                        <Code2 size={15} />Open in VS Code
+                {step === 5 && (
+                  <section id="review" className="config-section">
+                    <div className="section-head">
+                      <div><span className="step">06</span><h2>Review configuration</h2></div>
+                      <button
+                        className="secondary"
+                        onClick={validateProject}
+                        disabled={busy}
+                      >
+                        <RefreshCw size={14} />Validate
                       </button>
                     </div>
-                  </div>
-                </section>
+
+                    <div className="panel review-panel">
+                      <div className="review-summary">
+                        <div className={`review-state ${validationOk ? 'valid' : validation ? 'attention' : ''}`}>
+                          {validationOk
+                            ? <CheckCircle2 size={19} />
+                            : <CircleAlert size={19} />}
+
+                          <div>
+                            <b>
+                              {validationOk
+                                ? 'Configuration looks good'
+                                : validation
+                                  ? 'Review required'
+                                  : 'Validation not run'}
+                            </b>
+                            <small>
+                              {validationOk
+                                ? 'No blocking issues were reported.'
+                                : 'Run validation to identify missing requirements and conflicts.'}
+                            </small>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="review-metrics">
+                        <div><span>Project</span><b>{project.name || project.repo_full_name}</b></div>
+                        <div><span>Selected agents</span><b>{selectedAgents.length}</b></div>
+                        <div><span>Selected skills</span><b>{selectedSkills.length}</b></div>
+                        <div>
+                          <span>Configuration version</span>
+                          <b>{validation?.configuration_version ?? validation?.version ?? '—'}</b>
+                        </div>
+                      </div>
+
+                      {!!validationErrors.length && (
+                        <div className="review-findings">
+                          <h3>
+                            <XCircle size={15} />
+                            Missing requirements / errors ({validationErrors.length})
+                          </h3>
+
+                          {validationErrors.map((item, index) => (
+                            <div className="finding-row error" key={index}>
+                              {typeof item === 'string'
+                                ? item
+                                : item.message || item.detail || JSON.stringify(item)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {!!validationWarnings.length && (
+                        <div className="review-findings">
+                          <h3>
+                            <AlertCircle size={15} />
+                            Warnings ({validationWarnings.length})
+                          </h3>
+
+                          {validationWarnings.map((item, index) => (
+                            <div className="finding-row warning" key={index}>
+                              {typeof item === 'string'
+                                ? item
+                                : item.message || item.detail || JSON.stringify(item)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {validation && !validationErrors.length && !validationWarnings.length && (
+                        <div className="validation-box">
+                          <ShieldCheck size={17} />
+                          <div>
+                            <b>Validation response received</b>
+                            <p>
+                              {validationOk
+                                ? 'The backend reports this configuration as valid.'
+                                : 'The backend did not report structured errors or warnings. Review the status above.'}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="row-end">
+                        <button className="primary" onClick={openEditor}>
+                          <Code2 size={15} />Open in VS Code
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* STEP NAVIGATION */}
+
+                <nav className="step-nav" aria-label="Setup steps">
+                  {step > 0 && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setStep(step - 1)}
+                    >
+                      <ArrowLeft size={15} />Back
+                    </button>
+                  )}
+
+                  <span className="step-hint" aria-live="polite">
+                    {currentStep.hint}
+                  </span>
+
+                  {step < SECTIONS.length - 1 && (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={!currentStep.done}
+                      onClick={() => setStep(step + 1)}
+                    >
+                      {currentStep.nextLabel || 'Next'}
+                      {!currentStep.nextLabel && <ArrowRight size={15} />}
+                    </button>
+                  )}
+                </nav>
               </div>
-
-              <aside className="outline">
-                <div className="outline-title">ON THIS PAGE</div>
-
-                {SECTIONS.map((section, index) => (
-                  <button
-                    key={section}
-                    onClick={() =>
-                      document
-                        .getElementById(section.toLowerCase())
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                    }
-                  >
-                    <span>{String(index + 1).padStart(2, '0')}</span>
-                    {section}
-                    {section === 'Agents' && <small>{selectedAgents.length}</small>}
-                    {section === 'Skills' && <small>{selectedSkills.length}</small>}
-                  </button>
-                ))}
-
-                <div className="outline-meta">
-                  <span>CONFIGURATION</span>
-                  <b>v{validation?.configuration_version ?? validation?.version ?? '—'}</b>
-                  <small>Catalog revision {library?.catalog_revision || '—'}</small>
-                </div>
-              </aside>
             </div>
           )}
         </main>
