@@ -237,4 +237,22 @@ export const endpoints = {
 
   conflicts: (id) =>
     `/api/projects/${id}/integration/conflicts`,
+
+  // AI engine configuration
+  engineProviders: '/api/engine/providers',
+  engineProviderModels: (providerId) =>
+    `/api/engine/providers/${encodeURIComponent(providerId)}/models`,
+  engineCredentials: '/api/engine/credentials',
+  engineCredential: (credentialId) =>
+    `/api/engine/credentials/${credentialId}`,
+  engineCredentialTest: (credentialId) =>
+    `/api/engine/credentials/${credentialId}/test`,
+  projectEngineProfiles: (projectId) =>
+    `/api/projects/${projectId}/engine/profiles`,
+  projectEngineProfile: (projectId, profileId) =>
+    `/api/projects/${projectId}/engine/profiles/${profileId}`,
+  projectEngine: (projectId) =>
+    `/api/projects/${projectId}/engine`,
+  projectEngineTest: (projectId) =>
+    `/api/projects/${projectId}/engine/test`,
 };
