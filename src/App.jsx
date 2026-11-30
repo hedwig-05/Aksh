@@ -220,6 +220,7 @@ function App() {
       name: p.name || p.repo_full_name || '',
       description: p.description || '',
     });
+    setRequirements('');
     setSkillPreview(null);
 
     try {
@@ -270,7 +271,11 @@ function App() {
 
         if (cancelled) return;
 
-        const latest = { ...status, ...progress };
+        const latest = {
+          ...status,
+          ...progress,
+          id: cloneJob.id ?? status.id ?? progress.id,
+        };
         setCloneJob(latest);
 
         if (
@@ -474,8 +479,13 @@ function App() {
         folder_name: folder.trim(),
       });
 
-      // The trigger endpoint returns job_id; polling uses the normalized id field.
-      setCloneJob({ ...result, id: result.job_id });
+      // Normalize the trigger response once; polling preserves this id if later
+      // status/progress payloads omit it.
+      const jobId = result.job_id ?? result.id ?? result.job?.id;
+      if (!jobId) {
+        throw new Error('The clone endpoint did not return a job_id or id.');
+      }
+      setCloneJob({ ...result, id: jobId });
       setModal('');
       setActive('clone-status');
       flash('Clone job started');
@@ -1095,7 +1105,7 @@ function App() {
                     </span>
                   </div>
 
-                  <fieldset disabled className="panel engine-panel engine-preview-only">
+                  <fieldset className="panel engine-panel engine-preview-only">
                     <div className="segmented">
                       <button
                         className={engineMode === 'shared' ? 'active' : ''}
@@ -1877,6 +1887,12 @@ function App() {
                       <input
                         value={destination}
                         onChange={(e) => setDestination(e.target.value)}
+                        onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          startClone();
+                        }
+                      }}
                         placeholder="C:\Users\you\Projects"
                       />
 
@@ -1884,6 +1900,12 @@ function App() {
                       <input
                         value={folder}
                         onChange={(e) => setFolder(e.target.value)}
+                        onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          startClone();
+                        }
+                      }}
                         placeholder="repository-name"
                       />
 
