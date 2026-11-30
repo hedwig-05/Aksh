@@ -183,362 +183,30 @@ function App() {
     }
   }, []);
 
-  // ENGINE API FUNCTIONS
-
-  const loadEngineProviders = useCallback(async () => {
-    const response = await get('/api/engine/providers');
-    const rows = unwrap(response, ['providers', 'items', 'data']);
-
-    setEngineProviders(rows);
-
-    if (rows.length) {
-      const firstId = getProviderId(rows[0]);
-      setEngineProvider((current) => current || firstId);
-    }
-
-    return rows;
+  // ENGINE CONFIGURATION PREVIEW
+  // The inspected backend does not register engine provider, credential, model,
+  // profile, or project-engine routes. Keep this area visible as a preview only.
+  const loadEngine = useCallback(async () => {
+    setEngineProviders([]);
+    setEngineModels([]);
+    setEngineCredentials([]);
+    setEngineProfiles([]);
+    setEngineConfig(null);
+    setAssignedModels({});
+    setEngineBusy(false);
   }, []);
 
-  const loadEngineModels = useCallback(async (providerId) => {
-    if (!providerId) {
-      setEngineModels([]);
-      setEngineModel('');
-      return;
-    }
+  const engineUnavailable = () => {
+    flash('Engine configuration is preview-only because the connected backend does not expose engine endpoints yet.');
+  };
 
-    try {
-      const response = await get(
-        `/api/engine/providers/${encodeURIComponent(providerId)}/models`,
-      );
-
-      const rows = unwrap(response, ['models', 'items', 'data']);
-      setEngineModels(rows);
-
-      setEngineModel((current) => {
-        const currentExists = rows.some(
-          (model) => getModelId(model) === current,
-        );
-
-        return currentExists
-          ? current
-          : rows.length
-            ? getModelId(rows[0])
-            : '';
-      });
-    } catch (err) {
-      setEngineModels([]);
-      setEngineModel('');
-      fail(err);
-    }
-  }, [fail]);
-
-  const loadEngineCredentials = useCallback(async () => {
-    const response = await get('/api/engine/credentials');
-    const rows = unwrap(response, ['credentials', 'items', 'data']);
-    setEngineCredentials(rows);
-    return rows;
-  }, []);
-
-  const loadEngineProfiles = useCallback(async (projectId) => {
-    if (!projectId) return [];
-
-    const response = await get(
-      `/api/projects/${projectId}/engine/profiles`,
-    );
-
-    const rows = unwrap(response, ['profiles', 'items', 'data']);
-    setEngineProfiles(rows);
-    return rows;
-  }, []);
-
-  const loadEngine = useCallback(async (projectId) => {
-    if (!projectId) return;
-
-    setEngineBusy(true);
-
-    try {
-      const results = await Promise.allSettled([
-        loadEngineProviders(),
-        loadEngineCredentials(),
-        loadEngineProfiles(projectId),
-        get(`/api/projects/${projectId}/engine`),
-      ]);
-
-      const configResult = results[3];
-
-      if (configResult.status === 'fulfilled') {
-        const config = configResult.value;
-        setEngineConfig(config);
-        setEngineMode(config?.mode || 'shared');
-
-        const assignments = {};
-        asArray(config?.assignments).forEach((assignment) => {
-          assignments[String(assignment.agent_id)] =
-            assignment.engine_profile_id;
-        });
-
-        setAssignedModels(assignments);
-      } else {
-        setEngineConfig(null);
-        console.warn('Engine configuration could not be loaded:', configResult.reason);
-      }
-
-      if (results.some((result) => result.status === 'rejected')) {
-        const failed = results.filter((result) => result.status === 'rejected');
-        console.warn('Some engine data could not be loaded:', failed);
-      }
-    } catch (err) {
-      fail(err);
-    } finally {
-      setEngineBusy(false);
-    }
-  }, [
-    fail,
-    loadEngineProviders,
-    loadEngineCredentials,
-    loadEngineProfiles,
-  ]);
-
-  async function saveEngineCredential() {
-    if (!engineProvider) {
-      fail(new Error('Select a provider first.'));
-      return;
-    }
-
-    if (!apiKey.trim()) {
-      fail(new Error('Enter an API key.'));
-      return;
-    }
-
-    setEngineBusy(true);
-    setEngineTestResult(null);
-
-    try {
-      await post('/api/engine/credentials', {
-        provider_id: engineProvider,
-        label: credentialLabel.trim() || `${engineProvider} credential`,
-        api_key: apiKey.trim(),
-      });
-
-      setApiKey('');
-      setCredentialLabel('');
-      await loadEngineCredentials();
-      flash('API credential saved securely.');
-    } catch (err) {
-      fail(err);
-    } finally {
-      setEngineBusy(false);
-    }
-  }
-
-  async function deleteEngineCredential(credentialId) {
-    if (!window.confirm('Delete this saved API credential?')) return;
-
-    setEngineBusy(true);
-
-    try {
-      await del(`/api/engine/credentials/${credentialId}`);
-      await loadEngineCredentials();
-
-      if (String(selectedCredentialId) === String(credentialId)) {
-        setSelectedCredentialId('');
-      }
-
-      flash('Credential deleted.');
-    } catch (err) {
-      fail(err);
-    } finally {
-      setEngineBusy(false);
-    }
-  }
-
-  async function testEngineCredential(credentialId) {
-    setEngineBusy(true);
-    setEngineTestResult(null);
-
-    try {
-      const result = await post(
-        `/api/engine/credentials/${credentialId}/test`,
-        {},
-      );
-
-      setEngineTestResult(result);
-
-      if (result?.success === false || result?.ok === false) {
-        flash(result?.message || 'Credential test failed.');
-      } else {
-        flash(result?.message || 'Credential test completed.');
-      }
-    } catch (err) {
-      fail(err);
-      setEngineTestResult({ success: false, message: err.message });
-    } finally {
-      setEngineBusy(false);
-    }
-  }
-
-  async function createEngineProfile() {
-    if (!project) {
-      fail(new Error('Open a project first.'));
-      return null;
-    }
-
-    if (!profileName.trim()) {
-      fail(new Error('Enter a profile name.'));
-      return null;
-    }
-
-    if (!engineProvider || !engineModel) {
-      fail(new Error('Choose a provider and model.'));
-      return null;
-    }
-
-    setEngineBusy(true);
-
-    try {
-      const payload = {
-        name: profileName.trim(),
-        scope: profileScope,
-        provider_id: engineProvider,
-        model_id: engineModel,
-        credential_id: selectedCredentialId || null,
-        base_url: baseUrl.trim() || null,
-        temperature: temperature === '' ? null : Number(temperature),
-        top_p: topP === '' ? null : Number(topP),
-        max_tokens: maxTokens === '' ? null : Number(maxTokens),
-      };
-
-      const response = await post(
-        `/api/projects/${project.id}/engine/profiles`,
-        payload,
-      );
-
-      const profile = response?.profile || response?.data || response;
-      await loadEngineProfiles(project.id);
-
-      flash('Engine profile created.');
-      return profile;
-    } catch (err) {
-      fail(err);
-      return null;
-    } finally {
-      setEngineBusy(false);
-    }
-  }
-
-  async function deleteEngineProfile(profileId) {
-    if (!window.confirm('Delete this engine profile?')) return;
-
-    setEngineBusy(true);
-
-    try {
-      await del(
-        `/api/projects/${project.id}/engine/profiles/${profileId}`,
-      );
-
-      await loadEngineProfiles(project.id);
-      await loadEngine(project.id);
-      flash('Engine profile deleted.');
-    } catch (err) {
-      fail(err);
-    } finally {
-      setEngineBusy(false);
-    }
-  }
-
-  async function saveEngineConfiguration() {
-    if (!project) return;
-
-    setEngineBusy(true);
-    setEngineTestResult(null);
-
-    try {
-      let payload;
-
-      if (engineMode === 'shared') {
-        let profileId = engineConfig?.shared_profile_id;
-
-        if (!profileId) {
-          const profile = await createEngineProfile();
-          profileId = getProfileId(profile);
-        }
-
-        if (!profileId) {
-          throw new Error(
-            'Create an engine profile before saving the shared configuration.',
-          );
-        }
-
-        payload = {
-          mode: 'shared',
-          shared_profile_id: profileId,
-        };
-      } else {
-        const assignments = selectedAgents.map((agentId) => ({
-          agent_id: String(agentId),
-          engine_profile_id: assignedModels[String(agentId)] || '',
-        }));
-
-        if (!assignments.length) {
-          throw new Error('Select at least one agent.');
-        }
-
-        if (assignments.some((item) => !item.engine_profile_id)) {
-          throw new Error('Assign an engine profile to every selected agent.');
-        }
-
-        payload = {
-          mode: 'individual',
-          assignments,
-        };
-      }
-
-      const response = await put(
-        `/api/projects/${project.id}/engine`,
-        payload,
-      );
-
-      setEngineConfig(response);
-      setEngineMode(response?.mode || engineMode);
-
-      await loadEngineProfiles(project.id);
-      flash('Engine configuration saved.');
-    } catch (err) {
-      fail(err);
-    } finally {
-      setEngineBusy(false);
-    }
-  }
-
-  async function testEngineProfile(profileId) {
-    if (!project || !profileId) {
-      fail(new Error('Select or create an engine profile first.'));
-      return;
-    }
-
-    setEngineBusy(true);
-    setEngineTestResult(null);
-
-    try {
-      const result = await post(
-        `/api/projects/${project.id}/engine/test`,
-        { profile_id: profileId },
-      );
-
-      setEngineTestResult(result);
-
-      if (result?.success === false || result?.ok === false) {
-        flash(result?.message || 'Engine test failed.');
-      } else {
-        flash(result?.message || 'Engine test completed.');
-      }
-    } catch (err) {
-      fail(err);
-      setEngineTestResult({ success: false, message: err.message });
-    } finally {
-      setEngineBusy(false);
-    }
-  }
+  async function saveEngineCredential() { engineUnavailable(); }
+  async function deleteEngineCredential() { engineUnavailable(); }
+  async function testEngineCredential() { engineUnavailable(); }
+  async function createEngineProfile() { engineUnavailable(); return null; }
+  async function deleteEngineProfile() { engineUnavailable(); }
+  async function saveEngineConfiguration() { engineUnavailable(); }
+  async function testEngineProfile() { engineUnavailable(); }
 
   // OPEN PROJECT
 
@@ -585,12 +253,6 @@ function App() {
     loadHome();
     loadCatalog();
   }, [loadHome, loadCatalog]);
-
-  useEffect(() => {
-    if (engineProvider) {
-      loadEngineModels(engineProvider);
-    }
-  }, [engineProvider, loadEngineModels]);
 
   // CLONE JOB POLLING
 
@@ -1428,11 +1090,11 @@ function App() {
                   <div className="section-head">
                     <div><span className="step">04</span><h2>Engine Configuration</h2></div>
                     <span className="status">
-                      {engineBusy ? 'Loading / saving' : 'Backend connected'}
+                      Preview only
                     </span>
                   </div>
 
-                  <div className="panel engine-panel">
+                  <fieldset disabled className="panel engine-panel engine-preview-only">
                     <div className="segmented">
                       <button
                         className={engineMode === 'shared' ? 'active' : ''}
@@ -1460,7 +1122,7 @@ function App() {
                       <div className="engine-notice">
                         <Info size={15} />
                         <span>
-                          No providers were returned. Check that the backend engine provider endpoint is available.
+                          The connected backend does not register engine provider, model, credential, or project-engine endpoints. This section is a design preview; changes cannot be saved.
                         </span>
                       </div>
                     )}
@@ -1863,7 +1525,7 @@ function App() {
                         <RefreshCw size={14} />Refresh engine data
                       </button>
                     </div>
-                  </div>
+                  </fieldset>
                 </section>
 
                 {/* SETUP PROGRESS */}
