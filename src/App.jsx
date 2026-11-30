@@ -105,6 +105,7 @@ function App() {
   const [engineCredentials, setEngineCredentials] = useState([]);
   const [engineProfiles, setEngineProfiles] = useState([]);
   const [engineConfig, setEngineConfig] = useState(null);
+  const [selectedSharedProfileId, setSelectedSharedProfileId] = useState('');
 
   const [apiKey, setApiKey] = useState('');
   const [credentialLabel, setCredentialLabel] = useState('');
@@ -182,30 +183,313 @@ function App() {
     }
   }, []);
 
-  // ENGINE CONFIGURATION PREVIEW
-  // The inspected backend does not register engine provider, credential, model,
-  // profile, or project-engine routes. Keep this area visible as a preview only.
-  const loadEngine = useCallback(async () => {
-    setEngineProviders([]);
-    setEngineModels([]);
-    setEngineCredentials([]);
-    setEngineProfiles([]);
-    setEngineConfig(null);
-    setAssignedModels({});
-    setEngineBusy(false);
-  }, []);
+  // LIVE ENGINE CONFIGURATION API
 
-  const engineUnavailable = () => {
-    flash('Engine configuration is preview-only because the connected backend does not expose engine endpoints yet.');
-  };
+  const loadEngine = useCallback(async (projectId) => {
+    if (!projectId) return;
 
-  async function saveEngineCredential() { engineUnavailable(); }
-  async function deleteEngineCredential() { engineUnavailable(); }
-  async function testEngineCredential() { engineUnavailable(); }
-  async function createEngineProfile() { engineUnavailable(); return null; }
-  async function deleteEngineProfile() { engineUnavailable(); }
-  async function saveEngineConfiguration() { engineUnavailable(); }
-  async function testEngineProfile() { engineUnavailable(); }
+    setEngineBusy(true);
+    setEngineTestResult(null);
+
+    try {
+      const [providerResponse, credentialResponse, profileResponse, configResponse] =
+        await Promise.all([
+          get(endpoints.engineProviders),
+          get(endpoints.engineCredentials),
+          get(endpoints.projectEngineProfiles(projectId)),
+          get(endpoints.projectEngine(projectId)),
+        ]);
+
+      const providerRows = unwrap(providerResponse, ['providers', 'items']);
+      const credentialRows = unwrap(credentialResponse, ['credentials', 'items']);
+      const profileRows = unwrap(profileResponse, ['profiles', 'items']);
+      const config = configResponse || {};
+
+      setEngineProviders(providerRows);
+      setEngineCredentials(credentialRows);
+      setEngineProfiles(profileRows);
+      setEngineConfig(config);
+      setEngineMode(config.mode || 'shared');
+      setSelectedSharedProfileId(config.shared_profile_id || '');
+
+      setAssignedModels(
+        Object.fromEntries(
+          asArray(config.assignments).map((assignment) => [
+            String(assignment.agent_id),
+            assignment.engine_profile_id,
+          ]),
+        ),
+      );
+
+      const preferredProfile =
+        profileRows.find(
+          (profile) => String(profile.id) === String(config.shared_profile_id),
+        ) || profileRows[0];
+
+      if (preferredProfile) {
+        setEngineProvider(preferredProfile.provider_id || '');
+        setEngineModel(preferredProfile.model_id || '');
+        setProfileName(preferredProfile.name || 'Default engine profile');
+        setProfileScope(preferredProfile.scope || 'project');
+        setSelectedCredentialId(preferredProfile.credential_id || '');
+        setBaseUrl(preferredProfile.base_url || '');
+        setTemperature(String(preferredProfile.temperature ?? 0.7));
+        setTopP(String(preferredProfile.top_p ?? 1));
+        setMaxTokens(String(preferredProfile.max_tokens ?? 4096));
+      } else {
+        setEngineProvider('');
+        setEngineModel('');
+        setSelectedCredentialId('');
+        setBaseUrl('');
+      }
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }, [fail]);
+
+  // Load the model catalogue whenever the selected provider changes.
+  useEffect(() => {
+    if (!engineProvider) {
+      setEngineModels([]);
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    get(endpoints.engineProviderModels(engineProvider))
+      .then((response) => {
+        if (cancelled) return;
+        const rows = unwrap(response, ['models', 'items']);
+        setEngineModels(rows);
+        setEngineModel((current) =>
+          rows.some((model) => getModelId(model) === current) ? current : '',
+        );
+      })
+      .catch((err) => {
+        if (!cancelled) fail(err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [engineProvider, fail]);
+
+  async function saveEngineCredential() {
+    if (!engineProvider || !credentialLabel.trim() || !apiKey.trim()) {
+      flash('Choose a provider and enter a credential label and API key.');
+      return;
+    }
+
+    setEngineBusy(true);
+    try {
+      const credential = await post(endpoints.engineCredentials, {
+        provider_id: engineProvider,
+        label: credentialLabel.trim(),
+        api_key: apiKey.trim(),
+      });
+
+      setEngineCredentials((current) => [
+        credential,
+        ...current.filter((item) => item.id !== credential.id),
+      ]);
+      setSelectedCredentialId(credential.id);
+      setCredentialLabel('');
+      setApiKey('');
+      setShowApiKey(false);
+      flash('API credential saved securely.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }
+
+  async function deleteEngineCredential(credentialId) {
+    if (!window.confirm('Delete this saved API credential?')) return;
+
+    setEngineBusy(true);
+    try {
+      await del(endpoints.engineCredential(credentialId));
+      setEngineCredentials((current) =>
+        current.filter((item) => item.id !== credentialId),
+      );
+      if (selectedCredentialId === credentialId) {
+        setSelectedCredentialId('');
+      }
+      flash('Credential deleted.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }
+
+  async function testEngineCredential(credentialId) {
+    setEngineBusy(true);
+    setEngineTestResult(null);
+    try {
+      const result = await post(
+        endpoints.engineCredentialTest(credentialId),
+        {},
+      );
+      setEngineTestResult(result);
+      flash('Credential connection test completed.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }
+
+  async function createEngineProfile() {
+    if (!project?.id || !engineProvider || !engineModel) {
+      flash('Choose a provider and model before creating a profile.');
+      return null;
+    }
+
+    if (providerNeedsKey && !selectedCredentialId) {
+      flash('Select or save an API credential for this provider first.');
+      return null;
+    }
+
+    setEngineBusy(true);
+    try {
+      const payload = {
+        name: profileName.trim(),
+        scope: profileScope,
+        provider_id: engineProvider,
+        model_id: engineModel,
+        ...(providerNeedsKey ? { credential_id: selectedCredentialId } : {}),
+        base_url: selectedProvider?.supports_base_url
+          ? (baseUrl.trim() || null)
+          : null,
+        temperature: temperature.trim() ? Number(temperature) : null,
+        top_p: topP.trim() ? Number(topP) : null,
+        max_tokens: maxTokens.trim() ? Number(maxTokens) : null,
+      };
+
+      const profile = await post(
+        endpoints.projectEngineProfiles(project.id),
+        payload,
+      );
+
+      setEngineProfiles((current) => [
+        ...current.filter((item) => item.id !== profile.id),
+        profile,
+      ]);
+      setSelectedSharedProfileId(profile.id);
+      setEngineTestResult(null);
+      flash('Engine profile created.');
+      return profile;
+    } catch (err) {
+      fail(err);
+      return null;
+    } finally {
+      setEngineBusy(false);
+    }
+  }
+
+  async function deleteEngineProfile(profileId) {
+    if (!project?.id) return;
+    if (!window.confirm('Delete this engine profile?')) return;
+
+    setEngineBusy(true);
+    try {
+      await del(endpoints.projectEngineProfile(project.id, profileId));
+      setEngineProfiles((current) =>
+        current.filter((profile) => profile.id !== profileId),
+      );
+      setAssignedModels((current) => {
+        const next = { ...current };
+        Object.keys(next).forEach((agentId) => {
+          if (next[agentId] === profileId) delete next[agentId];
+        });
+        return next;
+      });
+      if (selectedSharedProfileId === profileId) {
+        setSelectedSharedProfileId('');
+      }
+      flash('Engine profile deleted.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }
+
+  async function saveEngineConfiguration() {
+    if (!project?.id) return;
+
+    const payload = { mode: engineMode };
+
+    if (engineMode === 'shared') {
+      if (!selectedSharedProfileId) {
+        flash('Choose or create a shared engine profile first.');
+        return;
+      }
+      payload.shared_profile_id = selectedSharedProfileId;
+    } else {
+      const selected = resolvedAgents.filter((agent) =>
+        selectedAgents.includes(itemId(agent)),
+      );
+      const assignments = selected.map((agent) => {
+        const agentId = String(itemId(agent));
+        return {
+          agent_id: agentId,
+          engine_profile_id: assignedModels[agentId] || '',
+        };
+      });
+
+      if (assignments.some((assignment) => !assignment.engine_profile_id)) {
+        flash('Choose an engine profile for every selected agent.');
+        return;
+      }
+
+      payload.assignments = assignments;
+    }
+
+    setEngineBusy(true);
+    try {
+      const config = await put(endpoints.projectEngine(project.id), payload);
+      setEngineConfig(config);
+      setEngineMode(config.mode || engineMode);
+      setSelectedSharedProfileId(config.shared_profile_id || '');
+      setAssignedModels(
+        Object.fromEntries(
+          asArray(config.assignments).map((assignment) => [
+            String(assignment.agent_id),
+            assignment.engine_profile_id,
+          ]),
+        ),
+      );
+      flash('Engine configuration saved.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }
+
+  async function testEngineProfile(profileId) {
+    if (!project?.id || !profileId) return;
+
+    setEngineBusy(true);
+    setEngineTestResult(null);
+    try {
+      const result = await post(
+        endpoints.projectEngineTest(project.id),
+        { profile_id: profileId },
+      );
+      setEngineTestResult(result);
+      flash('Engine profile connection test completed.');
+    } catch (err) {
+      fail(err);
+    } finally {
+      setEngineBusy(false);
+    }
+  }
 
   // OPEN PROJECT
 
@@ -1117,11 +1401,11 @@ function App() {
                     <div className="section-head">
                       <div><span className="step">04</span><h2>Engine Configuration</h2></div>
                       <span className="status">
-                        Preview only
+                        Live API
                       </span>
                     </div>
 
-                    <fieldset disabled className="panel engine-panel engine-preview-only">
+                    <fieldset className="panel engine-panel">
                       <div className="segmented">
                         <button
                           className={engineMode === 'shared' ? 'active' : ''}
@@ -1145,11 +1429,11 @@ function App() {
                         </div>
                       )}
 
-                      {!engineProviders.length && (
+                      {!engineProviders.length && !engineBusy && (
                         <div className="engine-notice">
                           <Info size={15} />
                           <span>
-                            The connected backend does not register engine provider, model, credential, or project-engine endpoints. This section is a design preview; changes cannot be saved.
+                            No engine providers were returned by the backend. Check the backend connection and engine provider configuration.
                           </span>
                         </div>
                       )}
@@ -1259,7 +1543,10 @@ function App() {
                           <input
                             value={baseUrl}
                             onChange={(e) => setBaseUrl(e.target.value)}
-                            placeholder="https://..."
+                            placeholder={selectedProvider?.supports_base_url === false
+                              ? 'Not supported by this provider'
+                              : 'https://...'}
+                            disabled={selectedProvider?.supports_base_url === false}
                           />
                         </div>
                       </div>
@@ -1401,6 +1688,27 @@ function App() {
                           Save engine configuration
                         </button>
                       </div>
+
+                      {engineMode === 'shared' && (
+                        <div className="engine-form-grid">
+                          <div>
+                            <label>Shared engine profile</label>
+                            <div className="select-wrap">
+                              <select
+                                value={selectedSharedProfileId}
+                                onChange={(e) => setSelectedSharedProfileId(e.target.value)}
+                              >
+                                <option value="">Choose saved profile</option>
+                                {engineProfiles.map((profile) => (
+                                  <option key={getProfileId(profile)} value={getProfileId(profile)}>
+                                    {profile.name} · {profile.provider_id} / {profile.model_id}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* SAVED PROFILES */}
 
