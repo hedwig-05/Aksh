@@ -1314,3 +1314,82 @@ kbd {
     min-width: 170px;
   }
 }
+
+/* Workspace UI refinements for the current App.jsx markup */
+
+/* Workspace UI refinements for the current App.jsx markup */
+.recent-list{display:flex;flex-direction:column;gap:2px}
+.agent-card{overflow:hidden}
+.agent-card-select{display:block;width:100%;padding:0;border:0;background:transparent;color:var(--text);text-align:left}
+.agent-card-select:focus-visible,.skill-preview-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.agent-card-select>b{display:block;color:#f0f0f0;font-size:13px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.agent-card-select>p{color:#aaa;font-size:11px}
+.agent-model{display:flex;align-items:center;gap:6px;border-top:1px solid #303030;margin-top:9px;padding-top:8px;color:#a8bdb5;font-size:10px;min-width:0}
+.agent-model>span:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-status{margin-left:auto;color:#8e9b95;white-space:nowrap;font-size:9px}
+.skills-explorer-list{border-top:1px solid var(--line)}
+.skill-explorer-row{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(90px,160px);border-bottom:1px solid #292929}
+.skill-explorer-row.chosen{background:#1d2522}
+.skill-preview-trigger{min-width:0;display:flex;align-items:center;gap:14px;padding:8px 4px;border:0;background:transparent;color:var(--text);text-align:left}
+.skill-preview-trigger .skill-name{min-width:190px;font-size:11px;color:#e0e0e0}
+.skill-preview-trigger .muted{min-width:0}
+.skill-domain-label{align-self:center;justify-self:end;color:#9aaba3;font-size:10px;text-align:right}
+.engine-panel{min-width:0;color:var(--text)}
+.engine-preview-only{opacity:1}
+.engine-notice{display:flex;align-items:flex-start;gap:10px;margin:14px 0;padding:12px;border:1px solid #35443e;border-radius:6px;background:#202522;color:#b8cec4;font-size:11px;line-height:1.55}
+.engine-notice svg{flex:0 0 auto;margin-top:1px}
+.engine-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;margin:14px 0}
+.engine-form-grid>div{min-width:0}
+.engine-form-grid input,.engine-form-grid select,.select-wrap select{width:100%;min-width:0;border:1px solid #353535;border-radius:5px;padding:9px 10px;background:#141414;color:#ddd;font-size:11px}
+.select-wrap{min-width:0}
+.engine-credentials,.engine-profile-list,.agent-assignment-list{border-top:1px solid #303030;margin-top:18px;padding-top:14px}
+.engine-key-field .key-input{display:flex;align-items:center;gap:8px;border:1px solid #353535;border-radius:5px;padding:0 8px;background:#141414;color:#aaa}
+.key-input input{flex:1;border:0;outline:0;background:transparent;color:#ddd;min-width:0;padding:9px 0}
+.key-input button{border:0;background:transparent;color:#aaa;padding:5px}
+.integration-row,.agent-assignment-row{display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid #2b2b2b;min-width:0}
+.integration-icon{width:30px;height:30px;flex:0 0 auto;display:grid;place-items:center;border-radius:6px;background:#292e2c;color:#a5c2b7}
+.integration-info{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0}
+.integration-info b{color:#e5e5e5;font-size:11px;font-weight:600;overflow-wrap:anywhere}
+.integration-info small{color:#888;font-size:10px;overflow-wrap:anywhere}
+.engine-actions,.setup-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:16px 0}
+.agent-assignment-row>div:first-child{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0}
+.agent-assignment-row b{color:#e5e5e5;font-size:11px}
+.agent-assignment-row small{color:#888;font-size:10px}
+.agent-assignment-row .select-wrap{width:min(260px,55%)}
+.setup-progress-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-bottom:15px;border-bottom:1px solid #303030}
+.setup-stat{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 8px;color:#9bb8ac}
+.setup-stat b{color:#e5e5e5;font-size:16px}
+.setup-stat span{grid-column:1/-1;color:#888;font-size:10px}
+.setup-progress-track{height:5px;margin:15px 0;overflow:hidden;border-radius:5px;background:#303030}
+.setup-progress-track span{display:block;height:100%;background:var(--accent);transition:width 180ms ease}
+.setup-list-heading{margin:15px 0 4px}
+.integration-status{flex:0 0 auto;border-radius:20px;padding:4px 8px;font-size:9px;background:#292f2c;color:#b5d0c4}
+.integration-status.warning,.integration-status.pending{background:#332f27;color:#d7bd8d}
+.integration-status.danger{background:#382626;color:#e0a5a5}
+.setup-disabled-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid #2b2b2b}
+.setup-disabled-row>div{display:flex;align-items:center;gap:10px;color:#9bb8ac}
+.setup-disabled-row span{display:flex;flex-direction:column;gap:4px}
+.setup-disabled-row b{color:#ccc;font-size:11px}
+.setup-disabled-row small{color:#777;font-size:10px}
+.review-summary{margin-bottom:16px}
+.review-state{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #494033;border-radius:6px;background:#29251f;color:#d2b88c}
+.review-state.valid{border-color:#34443e;background:#202522;color:#9bc2b2}
+.review-state>div{display:flex;flex-direction:column;gap:4px}
+.review-state b{color:#e5e5e5;font-size:12px}
+.review-state small{color:#999;font-size:10px}
+.review-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px 0;border-bottom:1px solid #303030}
+.review-metrics>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.review-metrics span{color:#888;font-size:10px}
+.review-metrics b{color:#ddd;font-size:11px;overflow-wrap:anywhere}
+.review-findings{margin-top:16px}
+.review-findings h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:#d5c19a;font-size:11px}
+.finding-row{padding:9px 11px;margin:5px 0;border-left:2px solid #b78e61;background:#29251f;color:#d7c9ae;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.finding-row.error{border-color:#b86f6f;background:#302323;color:#e0b6b6}
+.finding-row.warning{border-color:#b78e61}
+.skill-dialog{width:min(720px,95vw)}
+.skill-detail-meta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.skill-detail-meta span{padding:5px 8px;border-radius:4px;background:#252a27;color:#a9c3b8;font-size:10px}
+.skill-content-preview{max-height:45vh;overflow:auto;padding:14px;border:1px solid #303030;border-radius:6px;background:#141414;color:#c9c9c9;font:11px/1.6 'DM Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.repo-detail input{margin-bottom:5px}
+.repo-detail input:focus{border-color:var(--accent)}
+@media(max-width:760px){.engine-form-grid,.review-metrics{grid-template-columns:1fr}.setup-progress-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.skill-explorer-row{grid-template-columns:22px minmax(0,1fr)}.skill-domain-label{grid-column:2;justify-self:start;padding:0 4px 8px}.skill-preview-trigger{flex-wrap:wrap;gap:5px}.skill-preview-trigger .skill-name{min-width:0}.agent-assignment-row{align-items:flex-start;flex-direction:column}.agent-assignment-row .select-wrap{width:100%}}
