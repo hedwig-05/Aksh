@@ -65,6 +65,7 @@ button:disabled {
   background: #171717;
 }
 
+
 .brand {
   background: none;
   border: 0;
@@ -109,29 +110,6 @@ button:disabled {
   gap: 17px;
 }
 
-.connection {
-  font-size: 11px;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.connection b {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #777;
-}
-
-.connection .online {
-  background: #78b38b;
-}
-
-.connection .offline {
-  background: #bd7777;
-}
-
 .icon-btn,
 .tiny-icon {
   background: none;
@@ -159,9 +137,24 @@ button:disabled {
 .eyebrow {
   font-size: 10px;
   letter-spacing: 0.09em;
-  color: #777;
+  color: #8f8f8f;
   font-weight: 600;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* Main Area & Home Page */
 .main-area {
@@ -253,20 +246,20 @@ button:disabled {
 
 .action-tile kbd {
   align-self: end;
-  color: #777;
+  color: #8f8f8f;
   font-size: 10px;
 }
 
 .recent-head {
   display: flex;
   justify-content: space-between;
-  color: #666;
+  color: #8f8f8f;
   font-size: 11px;
   margin-bottom: 10px;
 }
 
 .recent-head span:last-child {
-  color: #555;
+  color: #8f8f8f;
 }
 
 .recent-row {
@@ -291,7 +284,7 @@ button:disabled {
 
 .path {
   margin-left: auto;
-  color: #555;
+  color: #8f8f8f;
   font-size: 11px;
   max-width: 260px;
   overflow: hidden;
@@ -301,7 +294,7 @@ button:disabled {
 
 .empty-state {
   padding: 24px 12px;
-  color: #696969;
+  color: #8f8f8f;
   font-size: 12px;
   border: 1px dashed #303030;
   border-radius: 7px;
@@ -455,15 +448,26 @@ button:disabled {
 }
 
 .project-title p {
-  color: #777;
+  color: #8f8f8f;
   font-size: 11px;
   margin: 0;
 }
+
 
 .config-content {
   padding: 0 42px 80px;
   min-width: 0;
 }
+
+
+
+
+
+
+
+
+
+
 
 /* Configuration Sections & Inputs */
 .config-section {
@@ -548,7 +552,7 @@ button:disabled {
   align-items: center;
   gap: 7px;
   padding: 0 9px;
-  color: #777;
+  color: #8f8f8f;
   background: #191919;
   min-width: 210px;
 }
@@ -618,7 +622,7 @@ button:disabled {
 
 .agent-card code {
   font: 9px 'DM Mono', monospace;
-  color: #686868;
+  color: #8f8f8f;
 }
 
 .check {
@@ -705,7 +709,7 @@ button:disabled {
 
 .empty-domain {
   padding: 10px;
-  color: #666;
+  color: #8f8f8f;
   font-size: 11px;
 }
 
@@ -732,7 +736,7 @@ button:disabled {
 
 .placeholder-block p {
   max-width: 400px;
-  color: #777;
+  color: #8f8f8f;
   font-size: 11px;
   line-height: 1.6;
   margin: 0;
@@ -754,7 +758,7 @@ button:disabled {
 
 .setup-stats b {
   font-size: 10px;
-  color: #777;
+  color: #8f8f8f;
   font-weight: 500;
 }
 
@@ -788,7 +792,7 @@ button:disabled {
 
 .setup-row small {
   font-size: 10px;
-  color: #777;
+  color: #8f8f8f;
 }
 
 .review-line {
@@ -918,7 +922,7 @@ button:disabled {
 
 .repo-item small {
   font-size: 10px;
-  color: #777;
+  color: #8f8f8f;
 }
 
 .repo-detail {
@@ -944,7 +948,7 @@ button:disabled {
 
 .repo-selected small {
   font-size: 10px;
-  color: #777;
+  color: #8f8f8f;
 }
 
 .path-preview {
@@ -978,7 +982,7 @@ button:disabled {
 
 .clone-note {
   font-size: 10px;
-  color: #777;
+  color: #8f8f8f;
   line-height: 1.5;
   margin-top: 14px;
 }
@@ -988,7 +992,7 @@ button:disabled {
   display: grid;
   place-items: center;
   text-align: center;
-  color: #777;
+  color: #8f8f8f;
   font-size: 11px;
 }
 
@@ -1036,7 +1040,7 @@ button:disabled {
 
 .settings-meta {
   font-size: 10px;
-  color: #777;
+  color: #8f8f8f;
   margin-bottom: 12px;
 }
 
@@ -1095,13 +1099,15 @@ button:disabled {
 
 kbd {
   font: 10px 'DM Mono', monospace;
-  color: #777;
+  color: #8f8f8f;
   background: #191919;
   padding: 2px 4px;
   border-radius: 3px;
 }
 
 @media (max-width: 1100px) {
+
+
 
   .config-content {
     padding-left: 25px;
@@ -1111,6 +1117,7 @@ kbd {
   .agent-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
 
   .skill-name {
     min-width: 170px;
@@ -1480,3 +1487,132 @@ kbd {
   gap: 12px;
   padding: 8px 0;
 }
+
+/* GitHub account in the top bar */
+.account {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 10px 4px 5px;
+  background: none;
+  border: 1px solid #303030;
+  border-radius: 7px;
+  text-align: left;
+}
+
+.account:hover {
+  background: #303030;
+}
+
+.account-avatar {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #333a38;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.account-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.account-text b {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.account-text small {
+  font-size: 9px;
+  color: #929292;
+}
+
+/* Light text everywhere: deeper teal behind text and ticks */
+.primary {
+  background: #3d665c;
+  border-color: #578679;
+  color: #f2f7f5;
+}
+
+.primary:hover:not(:disabled) {
+  background: #47766a;
+}
+
+.primary:disabled {
+  background: #2a2a2a;
+  border-color: #383838;
+  color: #bbb;
+}
+
+.check {
+  color: #f2f7f5;
+}
+
+.check.checked,
+.skill-explorer-row > .check.checked {
+  background: #4d8073;
+  border-color: #6fa396;
+}
+
+.brand-mark {
+  background: linear-gradient(145deg, #4a4a4a, #2c2c2c);
+  color: #f2f2f2;
+}
+
+.account-avatar {
+  color: #f2f2f2;
+}
+
+/* Tidy-up */
+.repo-detail input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #4d8073;
+}
+
+.content-page.narrow {
+  margin: 0 auto;
+}
+
+.section-tools .searchbox {
+  min-width: min(320px, 100%);
+}
+
+.toast {
+  top: 60px;
+  bottom: auto;
+  max-width: 380px;
+  line-height: 1.5;
+}
+
+.toast svg {
+  flex-shrink: 0;
+}
+
+.key-input input {
+  flex: 1;
+  min-width: 0;
+}
+
+.engine-credentials .row-end {
+  margin-top: 12px;
+}
+

@@ -20,6 +20,8 @@ const SKILL_DOMAINS = [
 
 const SECTIONS = ['Brief', 'Agents', 'Skills', 'Engine', 'Setup', 'Review'];
 
+const asArray = (value) => Array.isArray(value) ? value : [];
+
 const unwrap = (value, keys = []) => {
   if (Array.isArray(value)) return value;
   for (const key of keys) {
@@ -94,7 +96,7 @@ function App() {
   const [brief, setBrief] = useState({ name: '', description: '' });
   const [requirements, setRequirements] = useState('');
 
-  // ENGINE STATE - PREVIEW ONLY
+  // ENGINE STATE
   const [engineMode, setEngineMode] = useState('shared');
   const [engineProviders, setEngineProviders] = useState([]);
   const [engineProvider, setEngineProvider] = useState('');
@@ -123,7 +125,6 @@ function App() {
   const [skillPreview, setSkillPreview] = useState(null);
   const [integrations, setIntegrations] = useState([]);
   const [settings, setSettings] = useState(null);
-  const [apiOnline, setApiOnline] = useState(null);
   const [cloneAutoOpen, setCloneAutoOpen] = useState(true);
 
   const flash = useCallback((message) => {
@@ -146,9 +147,7 @@ function App() {
 
       setProjects(unwrap(p, ['items', 'projects']));
       setGithub(g);
-      setApiOnline(true);
     } catch (err) {
-      setApiOnline(false);
       fail(err);
     }
   }, [fail]);
@@ -184,7 +183,8 @@ function App() {
   }, []);
 
   // ENGINE CONFIGURATION PREVIEW
-  // The connected backend does not currently register engine routes.
+  // The inspected backend does not register engine provider, credential, model,
+  // profile, or project-engine routes. Keep this area visible as a preview only.
   const loadEngine = useCallback(async () => {
     setEngineProviders([]);
     setEngineModels([]);
@@ -196,39 +196,16 @@ function App() {
   }, []);
 
   const engineUnavailable = () => {
-    flash(
-      'Engine configuration is preview-only because the connected backend does not expose engine endpoints yet.',
-    );
+    flash('Engine configuration is preview-only because the connected backend does not expose engine endpoints yet.');
   };
 
-  async function saveEngineCredential() {
-    engineUnavailable();
-  }
-
-  async function deleteEngineCredential() {
-    engineUnavailable();
-  }
-
-  async function testEngineCredential() {
-    engineUnavailable();
-  }
-
-  async function createEngineProfile() {
-    engineUnavailable();
-    return null;
-  }
-
-  async function deleteEngineProfile() {
-    engineUnavailable();
-  }
-
-  async function saveEngineConfiguration() {
-    engineUnavailable();
-  }
-
-  async function testEngineProfile() {
-    engineUnavailable();
-  }
+  async function saveEngineCredential() { engineUnavailable(); }
+  async function deleteEngineCredential() { engineUnavailable(); }
+  async function testEngineCredential() { engineUnavailable(); }
+  async function createEngineProfile() { engineUnavailable(); return null; }
+  async function deleteEngineProfile() { engineUnavailable(); }
+  async function saveEngineConfiguration() { engineUnavailable(); }
+  async function testEngineProfile() { engineUnavailable(); }
 
   // OPEN PROJECT
 
@@ -463,6 +440,7 @@ function App() {
     mainRef.current?.scrollTo(0, 0);
   }, [step, active, project?.id]);
 
+  // Selections change during earlier steps, so re-check on reaching Review.
   const reviewing = active === 'config' && step === SECTIONS.length - 1;
 
   useEffect(() => {
@@ -472,29 +450,22 @@ function App() {
     setValidation(null);
 
     get(endpoints.validation(project.id))
-      .then((result) => {
-        if (!cancelled) setValidation(result);
-      })
-      .catch((err) => {
-        if (!cancelled) fail(err);
-      });
+      .then((result) => { if (!cancelled) setValidation(result); })
+      .catch((err) => { if (!cancelled) fail(err); });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [reviewing, project?.id, fail]);
 
   const countLabel = (count, noun) =>
     `${count} ${noun}${count === 1 ? '' : 's'} selected`;
 
+  // One entry per item in SECTIONS: when Next unlocks, and the text beside it.
   const briefDone = Boolean(brief.name.trim() && brief.description.trim());
 
   const stepStates = [
     {
       done: briefDone,
-      hint: briefDone
-        ? 'Step finished'
-        : 'Add a project name and description to continue',
+      hint: briefDone ? 'Step finished' : 'Add a project name and description to continue',
     },
     {
       done: selectedAgents.length > 0,
@@ -517,13 +488,13 @@ function App() {
       done: true,
       hint: 'Installation is not enabled yet, so you can continue',
     },
-    {
-      done: true,
-      hint: '',
-    },
+    { done: true, hint: '' },
   ];
 
   const currentStep = stepStates[step];
+
+  const githubName = github?.login || github?.username || '';
+  const githubConnected = Boolean(github?.connected || githubName);
 
   // GENERAL ACTIONS
 
@@ -572,6 +543,7 @@ function App() {
         folder_name: folder.trim(),
       });
 
+      // The trigger endpoint returns job_id; polling uses the normalized id field.
       setCloneJob({ ...result, id: result.job_id });
       setModal('');
       setActive('clone-status');
@@ -758,14 +730,21 @@ function App() {
         </button>
 
         <div className="top-right">
-          <span className="connection">
-            <b className={apiOnline ? 'online' : 'offline'} />
-            {apiOnline
-              ? 'Backend connected'
-              : apiOnline === false
-                ? 'Backend unavailable'
-                : 'Connecting…'}
-          </span>
+          <button
+            type="button"
+            className="account"
+            onClick={openSettings}
+            title="GitHub account settings"
+          >
+            <span className="account-avatar">
+              {githubName ? githubName.slice(0, 1).toUpperCase() : <Github size={13} />}
+              {github?.avatar_url && <img src={github.avatar_url} alt="" />}
+            </span>
+            <span className="account-text">
+              <b>{githubName || (githubConnected ? 'GitHub account' : 'Not signed in')}</b>
+              <small>{githubConnected ? 'GitHub connected' : 'GitHub not connected'}</small>
+            </span>
+          </button>
 
           <button className="icon-btn" onClick={openSettings} title="Settings">
             <Settings size={16} />
@@ -1136,114 +1115,441 @@ function App() {
                 {step === 3 && (
                   <section id="engine" className="config-section">
                     <div className="section-head">
-                      <div>
-                        <span className="step">04</span>
-                        <h2>Engine Configuration</h2>
-                      </div>
-                      <span className="status">Preview only</span>
+                      <div><span className="step">04</span><h2>Engine Configuration</h2></div>
+                      <span className="status">
+                        Preview only
+                      </span>
                     </div>
 
-                    <fieldset
-                      disabled
-                      className="panel engine-panel engine-preview-only"
-                    >
+                    <fieldset disabled className="panel engine-panel engine-preview-only">
                       <div className="segmented">
                         <button
-                          type="button"
                           className={engineMode === 'shared' ? 'active' : ''}
+                          onClick={() => setEngineMode('shared')}
                         >
                           Shared engine
                         </button>
 
                         <button
-                          type="button"
                           className={engineMode === 'individual' ? 'active' : ''}
+                          onClick={() => setEngineMode('individual')}
                         >
                           Per-agent assignments
                         </button>
                       </div>
 
-                      <div className="engine-notice">
-                        <Info size={15} />
-                        <span>
-                          The connected backend does not currently provide
-                          engine provider, model, credential, or project-engine
-                          endpoints. This section is a design preview.
-                          Engine settings cannot currently be saved or tested.
-                        </span>
-                      </div>
+                      {engineBusy && (
+                        <div className="engine-notice">
+                          <Loader2 className="spin" size={15} />
+                          <span>Loading or saving engine information…</span>
+                        </div>
+                      )}
+
+                      {!engineProviders.length && (
+                        <div className="engine-notice">
+                          <Info size={15} />
+                          <span>
+                            The connected backend does not register engine provider, model, credential, or project-engine endpoints. This section is a design preview; changes cannot be saved.
+                          </span>
+                        </div>
+                      )}
+
+                      {/* PROVIDER AND MODEL SELECTION */}
 
                       <div className="engine-form-grid">
                         <div>
                           <label>Provider</label>
-                          <select defaultValue="">
-                            <option value="">Choose provider</option>
-                          </select>
+                          <div className="select-wrap">
+                            <select
+                              value={engineProvider}
+                              onChange={(e) => {
+                                setEngineProvider(e.target.value);
+                                setSelectedCredentialId('');
+                                setEngineTestResult(null);
+                              }}
+                            >
+                              <option value="">Choose provider</option>
+                              {engineProviders.map((provider) => (
+                                <option
+                                  key={getProviderId(provider)}
+                                  value={getProviderId(provider)}
+                                >
+                                  {provider.name || provider.display_name || getProviderId(provider)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div>
                           <label>Model</label>
-                          <select defaultValue="">
-                            <option value="">Choose model</option>
-                          </select>
+                          <div className="select-wrap">
+                            <select
+                              value={engineModel}
+                              onChange={(e) => setEngineModel(e.target.value)}
+                            >
+                              <option value="">Choose model</option>
+                              {engineModels.map((model) => (
+                                <option key={getModelId(model)} value={getModelId(model)}>
+                                  {getModelLabel(model)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div>
                           <label>Profile name</label>
                           <input
-                            value="Default engine profile"
-                            readOnly
+                            value={profileName}
+                            onChange={(e) => setProfileName(e.target.value)}
+                            placeholder="My engine profile"
                           />
                         </div>
 
                         <div>
                           <label>Profile scope</label>
-                          <select defaultValue="project">
-                            <option value="project">Project</option>
-                          </select>
+                          <div className="select-wrap">
+                            <select
+                              value={profileScope}
+                              onChange={(e) => setProfileScope(e.target.value)}
+                            >
+                              <option value="project">Project</option>
+                              <option value="user">User</option>
+                            </select>
+                          </div>
                         </div>
 
                         <div>
                           <label>Temperature</label>
-                          <input value="0.7" readOnly />
+                          <input
+                            type="number"
+                            min="0"
+                            max="2"
+                            step="0.1"
+                            value={temperature}
+                            onChange={(e) => setTemperature(e.target.value)}
+                          />
                         </div>
 
                         <div>
                           <label>Top P</label>
-                          <input value="1" readOnly />
+                          <input
+                            type="number"
+                            min="0"
+                            max="1"
+                            step="0.05"
+                            value={topP}
+                            onChange={(e) => setTopP(e.target.value)}
+                          />
                         </div>
 
                         <div>
                           <label>Maximum tokens</label>
-                          <input value="4096" readOnly />
+                          <input
+                            type="number"
+                            min="1"
+                            value={maxTokens}
+                            onChange={(e) => setMaxTokens(e.target.value)}
+                          />
                         </div>
 
                         <div>
-                          <label>Custom base URL</label>
-                          <input value="" placeholder="https://..." readOnly />
+                          <label>Custom base URL (optional)</label>
+                          <input
+                            value={baseUrl}
+                            onChange={(e) => setBaseUrl(e.target.value)}
+                            placeholder="https://..."
+                          />
                         </div>
                       </div>
+
+                      {/* CREDENTIALS */}
+
+                      {providerNeedsKey && (
+                        <div className="engine-credentials">
+                          <div className="section-head">
+                            <div><h3>API credentials</h3></div>
+                            <span className="muted tiny">
+                              Credentials are stored securely by the backend.
+                            </span>
+                          </div>
+
+                          <label>Saved credential</label>
+                          <div className="select-wrap">
+                            <select
+                              value={selectedCredentialId}
+                              onChange={(e) => setSelectedCredentialId(e.target.value)}
+                            >
+                              <option value="">No credential selected</option>
+                              {compatibleCredentials.map((credential) => (
+                                <option
+                                  key={credential.id}
+                                  value={credential.id}
+                                >
+                                  {credential.label || credential.provider_id}
+                                  {credential.secret_last_four
+                                    ? ` · ending ${credential.secret_last_four}`
+                                    : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="engine-form-grid">
+                            <div>
+                              <label>Credential label</label>
+                              <input
+                                value={credentialLabel}
+                                onChange={(e) => setCredentialLabel(e.target.value)}
+                                placeholder="My API key"
+                              />
+                            </div>
+
+                            <div className="engine-key-field">
+                              <label>New API key</label>
+                              <div className="key-input">
+                                <KeyRound size={14} />
+                                <input
+                                  type={showApiKey ? 'text' : 'password'}
+                                  value={apiKey}
+                                  onChange={(e) => setApiKey(e.target.value)}
+                                  placeholder="Enter API key"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowApiKey((value) => !value)}
+                                  title="Show or hide key"
+                                >
+                                  {showApiKey ? <X size={13} /> : <Info size={13} />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="row-end">
+                            <button
+                              className="primary"
+                              onClick={saveEngineCredential}
+                              disabled={engineBusy || !apiKey.trim() || !engineProvider}
+                            >
+                              {engineBusy ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
+                              Save credential
+                            </button>
+                          </div>
+
+                          {compatibleCredentials.map((credential) => (
+                            <div className="integration-row" key={credential.id}>
+                              <div className="integration-icon"><KeyRound size={15} /></div>
+                              <div className="integration-info">
+                                <b>{credential.label || credential.provider_id}</b>
+                                <small>
+                                  {credential.secret_last_four
+                                    ? `Key ending ${credential.secret_last_four}`
+                                    : credential.provider_id}
+                                </small>
+                              </div>
+
+                              <button
+                                className="secondary"
+                                onClick={() => testEngineCredential(credential.id)}
+                                disabled={engineBusy}
+                              >
+                                Test
+                              </button>
+
+                              <button
+                                className="tiny-icon"
+                                onClick={() => deleteEngineCredential(credential.id)}
+                                disabled={engineBusy}
+                                title="Delete credential"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {!providerNeedsKey && engineProvider && (
+                        <div className="engine-notice">
+                          <Info size={15} />
+                          <span>
+                            This provider does not require an API key according to the provider catalogue.
+                          </span>
+                        </div>
+                      )}
+
+                      {/* PROFILE ACTIONS */}
+
+                      <div className="engine-actions">
+                        <button
+                          className="secondary"
+                          onClick={createEngineProfile}
+                          disabled={engineBusy || !engineProvider || !engineModel}
+                        >
+                          {engineBusy ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
+                          Create profile
+                        </button>
+
+                        <button
+                          className="primary"
+                          onClick={saveEngineConfiguration}
+                          disabled={engineBusy}
+                        >
+                          {engineBusy ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
+                          Save engine configuration
+                        </button>
+                      </div>
+
+                      {/* SAVED PROFILES */}
 
                       <div className="engine-profile-list">
                         <div className="row-between">
                           <b>Saved engine profiles</b>
-                          <span className="muted tiny">0 profiles</span>
+                          <span className="muted tiny">{engineProfiles.length} profiles</span>
                         </div>
 
-                        <div className="empty-state">
-                          Engine profiles will appear here when backend
-                          support becomes available.
-                        </div>
+                        {engineProfiles.length ? engineProfiles.map((profile) => (
+                          <div className="integration-row" key={getProfileId(profile)}>
+                            <div className="integration-icon"><Cpu size={15} /></div>
+
+                            <div className="integration-info">
+                              <b>{profile.name || 'Engine profile'}</b>
+                              <small>
+                                {profile.provider_id} / {profile.model_id}
+                                {' · '}
+                                {profile.scope || 'project'}
+                              </small>
+                            </div>
+
+                            <button
+                              className="secondary"
+                              onClick={() => testEngineProfile(getProfileId(profile))}
+                              disabled={engineBusy}
+                            >
+                              Test
+                            </button>
+
+                            <button
+                              className="tiny-icon"
+                              onClick={() => deleteEngineProfile(getProfileId(profile))}
+                              disabled={engineBusy}
+                              title="Delete profile"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        )) : (
+                          <div className="empty-state">
+                            No engine profiles have been created for this project yet.
+                          </div>
+                        )}
                       </div>
+
+                      {/* INDIVIDUAL AGENT ASSIGNMENTS */}
+
+                      {engineMode === 'individual' && (
+                        <div className="agent-assignment-list">
+                          <div className="row-between">
+                            <b>Agent engine assignments</b>
+                            <span className="muted tiny">
+                              {selectedAgents.length} selected agents
+                            </span>
+                          </div>
+
+                          {resolvedAgents
+                            .filter((agent) => selectedAgents.includes(itemId(agent)))
+                            .map((agent) => {
+                              const id = String(itemId(agent));
+
+                              return (
+                                <div className="agent-assignment-row" key={id}>
+                                  <div>
+                                    <b>{agent.name || id}</b>
+                                    <small>{agent.description || 'Selected agent'}</small>
+                                  </div>
+
+                                  <div className="select-wrap">
+                                    <select
+                                      value={assignedModels[id] || ''}
+                                      onChange={(e) => setAssignedModels((current) => ({
+                                        ...current,
+                                        [id]: e.target.value,
+                                      }))}
+                                    >
+                                      <option value="">Choose engine profile</option>
+                                      {engineProfiles.map((profile) => (
+                                        <option
+                                          key={getProfileId(profile)}
+                                          value={getProfileId(profile)}
+                                        >
+                                          {profile.name} · {profile.provider_id} / {profile.model_id}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+                              );
+                            })}
+
+                          {selectedAgents.length === 0 && (
+                            <div className="empty-state">
+                              Select agents first to assign engine profiles.
+                            </div>
+                          )}
+
+                          <div className="row-end">
+                            <button
+                              className="primary"
+                              onClick={saveEngineConfiguration}
+                              disabled={engineBusy || selectedAgents.length === 0}
+                            >
+                              <Check size={14} />Save agent assignments
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {engineConfig && (
+                        <div className="engine-notice">
+                          <CheckCircle2 size={15} />
+                          <span>
+                            Current configuration: {displayStatus(engineConfig.mode || engineMode)}
+                            {' · '}
+                            Version {engineConfig.version ?? '—'}
+                          </span>
+                        </div>
+                      )}
+
+                      {engineTestResult && (
+                        <div className="validation-box">
+                          {engineTestResult.success === false || engineTestResult.ok === false
+                            ? <AlertCircle size={17} />
+                            : <CheckCircle2 size={17} />}
+
+                          <div>
+                            <b>
+                              {engineTestResult.success === false || engineTestResult.ok === false
+                                ? 'Connection test reported a problem'
+                                : 'Connection test response received'}
+                            </b>
+                            <p>
+                              {engineTestResult.message ||
+                                engineTestResult.detail ||
+                                JSON.stringify(engineTestResult)}
+                            </p>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="row-end">
                         <button
-                          type="button"
                           className="secondary"
-                          disabled
+                          onClick={() => loadEngine(project.id)}
+                          disabled={engineBusy}
                         >
-                          <RefreshCw size={14} />
-                          Refresh engine data
+                          <RefreshCw size={14} />Refresh engine data
                         </button>
                       </div>
                     </fieldset>
@@ -1509,6 +1815,7 @@ function App() {
                   )}
                 </nav>
               </div>
+
             </div>
           )}
         </main>
@@ -1644,7 +1951,7 @@ function App() {
                         {busy
                           ? <Loader2 className="spin" size={15} />
                           : <ArrowDownToLine size={15} />}
-                        Clone & configure <kbd>↵</kbd>
+                        Clone & configure
                       </button>
                     </>
                   ) : (
